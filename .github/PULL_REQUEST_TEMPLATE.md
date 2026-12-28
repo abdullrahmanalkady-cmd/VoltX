@@ -8,5 +8,6 @@
 
 ## Checklist
 - [ ] Matches exact Subsystem & Interface names from the Component Diagram
-- [ ] Uploaded both source file (`.puml` / `.drawio`) and image (`.png`) inside `uml-diagrams/`
+- [ ] Uploaded both source file (`.puml` / `.drawio`) and image (`.png`) inside `docs/uml-diagrams/`
 - [ ] Linked the Issue number above (`Closes #...`)
+
