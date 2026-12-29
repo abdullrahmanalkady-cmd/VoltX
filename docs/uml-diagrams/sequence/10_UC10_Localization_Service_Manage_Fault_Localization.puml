@@ -1,0 +1,73 @@
+@startuml
+ title Sequence Diagram - UC-10 Manage Fault Localization
+ autonumber
+ hide footbox
+ skinparam backgroundColor white
+ skinparam shadowing false
+skinparam sequence {
+  ParticipantBackgroundColor #F8FAFC
+  ParticipantBorderColor #334155
+  ParticipantFontColor #0F172A
+  ActorBorderColor #334155
+  ActorFontColor #0F172A
+  LifeLineBorderColor #94A3B8
+  ArrowColor #334155
+  ActivationBorderColor #475569
+  ActivationBackgroundColor #DBEAFE
+  NoteBackgroundColor #FEFCE8
+  NoteBorderColor #CA8A04
+ }
+
+actor "Plant Operator" as Operator
+actor "Maintenance Engineer" as Engineer
+participant "Diagnostics Service\n<<service>>" as Diagnostics
+participant "Localization Service\n<<service>>" as Localization
+participant "Topology Service\n<<service>>" as Topology
+participant "Notification Service\n<<service>>" as Notification
+
+activate Diagnostics
+Diagnostics -> Localization : sendFaultAndTopThreeSuspects(ANOM-7741) [IFaultDiagnostics]
+deactivate Diagnostics
+activate Localization
+Localization -> Topology : getGridTopologyAndBreakerStates(areaId) [IGridTopology]
+activate Topology
+Topology --> Localization : DAG and active / locked breaker states
+deactivate Topology
+Localization -> Localization : correlateScoresWithImpedanceAndBranchState()
+alt Highest-ranked suspect branch is active
+  Localization -> Localization : selectM-01AndUpstreamBreakerCB-01()
+else Highest-ranked branch is locked or de-energized
+  Localization -> Localization : excludeBranchAndSelectNextActiveSuspect(CB-02/VIB-03)
+end
+Localization -> Localization : attachNodeBreakerPathAndLoadShare(21.3%)
+Localization -> Localization : buildLiveRedPathHighlight()
+Localization --> Operator : Push localized event and red path over IVirtualLocalization
+Localization --> Engineer : Push localized event and red path over IVirtualLocalization
+
+opt Engineer inspects highlighted branch (UC-10 main flow)
+  Engineer -> Localization : inspectBranch(CB-01, M-01) [IVirtualLocalization]
+  Localization -> Localization : prepareBreakerRatingsImpedanceAndFaultContext()
+  Localization --> Engineer : Branch inspection details and LOTO entry point
+end
+
+opt Dashboard WebSocket disconnect (UC-10 exception)
+  Engineer -> Localization : pollCurrentLocalizationHighlights(areaId) [IVirtualLocalization]
+  Localization --> Engineer : Latest localized fault payload via REST fallback
+end
+
+opt Incident resolved by Notification Service (UC-10 alternative)
+  activate Notification
+  Notification -> Localization : publishIncidentResolved(ANOM-7741, status=Resolved) [INotification]
+  Localization -> Localization : clearLocalizedIncidentAndRestoreNormalBranchColor()
+  Localization --> Operator : Broadcast clear event; restore normal green path
+  Localization --> Engineer : Broadcast clear event; restore normal green path
+  deactivate Notification
+end
+
+deactivate Localization
+
+note over Operator, Localization
+User Story: As a Plant Operator or Maintenance Engineer, I want a suspected fault mapped to its machine and upstream breaker and highlighted live on the topology.
+Traceability: UC-10 | FR 10.1-10.3 | Interaction Scenario 10
+end note
+@enduml
