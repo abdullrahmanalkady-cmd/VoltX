@@ -1,0 +1,172 @@
+@startuml
+' Conventional UML class diagram — no package or layer boundaries.
+top to bottom direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 55
+skinparam ranksep 70
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #475569
+skinparam ArrowThickness 1.2
+skinparam DefaultFontName Arial
+skinparam DefaultFontSize 12
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  FontColor #0F172A
+  AttributeFontColor #334155
+  MethodFontColor #334155
+  StereotypeFontColor #64748B
+}
+skinparam note {
+  BackgroundColor #FFF7CC
+  BorderColor #C59A2A
+  FontColor #292524
+}
+title VoltX - Localization Service Class Diagram
+
+class LocalizationService <<service>> #DBEAFE {
+  - virtualSensor: IVirtualSensorModel
+  - ranker: ISuspectRanker
+  - correlator: IFaultCorrelator
+  - broadcaster: ILocalizationBroadcaster
+  + triggerVirtualSensing(windowId): List<VirtualSensorEstimate>
+  + rankTopThreeSuspects(eventId): List<LocalizationResult>
+  + localizeFaultPath(eventId): LocalizationResult
+  + publishLiveLocalization(result): void
+  + handleIncidentResolved(eventId, status): void
+}
+
+interface IFaultDiagnostics #EDE9FE {
+  + getFaultEvent(eventId): FaultEvent
+  + getSuspectFeatures(eventId): FeatureVector
+}
+interface IGridTopology #EDE9FE {
+  + getGridTopology(areaId): TopologyGraph
+  + getBreakerStates(areaId): BreakerStateMap
+}
+interface INotification #EDE9FE {
+  + subscribeIncidentResolved(handler): Subscription
+  + receiveIncidentResolved(eventId, status): void
+}
+interface IVirtualLocalization #EDE9FE {
+  + publishVirtualEstimates(estimates): void
+  + broadcastLocalizedFault(result): void
+  + clearLocalizedFault(eventId): void
+}
+interface IVirtualSensorModel #EDE9FE {
+  + disaggregateFeederLoad(window, profiles): List<VirtualSensorEstimate>
+}
+interface ISuspectRanker #EDE9FE {
+  + rankByConfidence(candidates): List<LocalizationResult>
+  + selectTopThree(candidates): List<LocalizationResult>
+}
+interface IFaultCorrelator #EDE9FE {
+  + correlateCandidates(suspects, topology): LocalizationResult
+  + excludeLockedBranches(topology): TopologyPath
+}
+interface ILocalizationBroadcaster #EDE9FE {
+  + broadcastLocalizedEvent(result): void
+  + broadcastClearEvent(eventId): void
+}
+
+class VirtualSensorModel <<strategy>> #F1F5F9 {
+  - modelVersion: String
+  - balanceTolerance: Percentage = 8
+  + disaggregateFeederLoad(window, profiles): List<VirtualSensorEstimate>
+  + estimateMachineState(machineId): OperatingState
+  + estimatePowerAndHealth(machineId): Estimate
+  + labelApproximateEstimate(estimate): void
+}
+class SuspectRanker <<strategy>> #F1F5F9 {
+  - rankingPolicy: RankingPolicy
+  + rankByConfidence(candidates): List<LocalizationResult>
+  + selectTopThree(candidates): List<LocalizationResult>
+  + splitIdenticalStartScores(candidates): List<LocalizationResult>
+}
+class GraphFaultCorrelator <<domain service>> #F1F5F9 {
+  - lockedBranchPolicy: ExclusionRule
+  + correlateCandidates(suspects, topology): LocalizationResult
+  + traverseTopologyDAG(): TopologyPath
+  + excludeLockedBranches(): void
+  + identifyUpstreamBreaker(path): Breaker
+}
+class WebSocketBroadcaster <<adapter>> #F1F5F9 {
+  - channel: String
+  - reconnectFallback: String = REST
+  + broadcastLocalizedEvent(result): void
+  + broadcastClearEvent(eventId): void
+  + restoreHighlightState(areaId): void
+}
+
+class VirtualSensorEstimate <<value object>> #E0F2FE {
+  + machineId: UUID
+  + operatingState: OperatingState
+  + estimatedPowerKW: Decimal
+  + healthScore: Decimal
+  + estimateLabel: String = Approximate
+  + validateEnergyBalance(): Boolean
+}
+class LocalizationResult <<value object>> #E0F2FE {
+  + eventId: UUID
+  + suspectMachineId: UUID
+  + upstreamBreakerId: UUID
+  + branchPath: String
+  + feederLoadSharePct: Decimal
+  + confidence: Decimal
+  + isConfident(): Boolean
+  + buildHighlightPayload(): HighlightPayload
+}
+class HighlightPayload <<value object>> #E0F2FE {
+  + eventId: UUID
+  + highlightedNodeIds: List<UUID>
+  + branchColor: Color
+  + status: LocalizationStatus
+  + clear(): void
+}
+enum OperatingState #FEF3C7 {
+  Running
+  Idle
+  Off
+  Calibrating
+}
+
+LocalizationService ..|> IVirtualLocalization
+LocalizationService ..> IFaultDiagnostics : consumes fault events
+LocalizationService ..> IGridTopology : queries DAG and breaker state
+LocalizationService ..> INotification : subscribes to incident resolution
+LocalizationService ..> IVirtualSensorModel : depends on abstraction
+LocalizationService ..> ISuspectRanker : depends on abstraction
+LocalizationService ..> IFaultCorrelator : depends on abstraction
+LocalizationService ..> ILocalizationBroadcaster : depends on abstraction
+VirtualSensorModel ..|> IVirtualSensorModel
+SuspectRanker ..|> ISuspectRanker
+GraphFaultCorrelator ..|> IFaultCorrelator
+WebSocketBroadcaster ..|> ILocalizationBroadcaster
+VirtualSensorModel ..> VirtualSensorEstimate : creates
+SuspectRanker ..> LocalizationResult : ranks
+GraphFaultCorrelator ..> LocalizationResult : enriches path
+WebSocketBroadcaster ..> HighlightPayload : publishes
+LocalizationResult ..> HighlightPayload : builds
+VirtualSensorEstimate --> OperatingState : state
+
+LocalizationService -[hidden]down- IVirtualLocalization
+IVirtualLocalization -[hidden]right- IFaultDiagnostics
+IFaultDiagnostics -[hidden]right- IGridTopology
+IGridTopology -[hidden]right- INotification
+INotification -[hidden]right- IVirtualSensorModel
+IVirtualSensorModel -[hidden]right- ISuspectRanker
+ISuspectRanker -[hidden]right- IFaultCorrelator
+IFaultCorrelator -[hidden]right- ILocalizationBroadcaster
+IVirtualSensorModel -[hidden]down- VirtualSensorModel
+ISuspectRanker -[hidden]down- SuspectRanker
+IFaultCorrelator -[hidden]down- GraphFaultCorrelator
+ILocalizationBroadcaster -[hidden]down- WebSocketBroadcaster
+note top of LocalizationService #FFF7CC
+  **Patterns:** Strategy replaces inference/ranking policies; Publisher-Subscriber handles
+  incident resolution and live updates; WebSocket Adapter isolates transport.
+  **SOLID:** SRP separates estimation, ranking, graph correlation and delivery; OCP/LSP allow
+  new strategies; ISP keeps ports focused; DIP injects only interfaces.
+end note
+@enduml
