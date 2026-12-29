@@ -1,0 +1,69 @@
+@startuml
+title Part 1 of 2: Edge Telemetry Ingestion and Feature Preparation
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam ArrowColor #222222
+skinparam activity {
+  BackgroundColor #F3F3F3
+  BorderColor #555555
+  FontColor #111111
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #555555
+  StartColor #111111
+  EndColor #111111
+  BarColor #555555
+}
+skinparam swimlane {
+  BorderColor #222222
+  TitleBackgroundColor #FFFFFF
+  TitleFontColor #111111
+  TitleFontSize 13
+}
+skinparam linetype ortho
+
+|Localization Service|
+note right
+  Fault localization begins in Part 2
+  after Diagnostics confirms a suspected event.
+end note
+
+|Edge Node|
+start
+:Acquire feeder telemetry streams\nPZEM RMS (1 Hz) and CT waveform windows (2-5 kHz);
+:Publish both streams on separate MQTT topics [IEdgeNode, IMQTTBroker];
+if (LAN / MQTT link available?) then (Yes)
+  :Publish live frames to MQTT Broker;
+else (No)
+  :Buffer timestamped frames in local flash\n(up to 30 minutes);
+  :Wait for LAN restoration;
+  :Reconnect and flush buffered frames\nin chronological timestamp order;
+endif
+
+|Telemetry Service (SciPy)|
+:Consume the separate PZEM and CT streams [IMQTTBroker];
+:Validate payload schema and data quality;
+if (Payload valid?) then (Yes)
+  :Build fixed-length windows; check\n3-phase balance and voltage sag;
+  :Run SciPy FFT / STFT; extract harmonics,\nTHD and transient inrush metrics;
+  :Profile VFD acceleration / deceleration\nramp symmetry;
+  :Forward structured feature vector\nto Diagnostics Service [ITelemetryMonitoring];
+else (No)
+  :Route malformed frame to Telemetry DLQ;
+  :Log data-quality event separately from\nphysical faults; keep later frames flowing;
+  detach
+endif
+
+|Diagnostics Service|
+:Receive structured telemetry feature vector;
+:Run Tier-1 Statistical Thresholds\nand Isolation Forest baseline;
+:Run Tier-2 Random Forest macro-event classification;
+note right
+  (A) Continue in Part 2:
+  Normal Inrush handling, independent
+  Single-Phasing / Generator Idle checks,
+  1D-CNN diagnosis and Localization.
+end note
+stop
+@enduml

@@ -1,0 +1,75 @@
+@startuml
+title Part 2 of 2: AI Diagnostics and Fault Localization
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam ArrowColor #222222
+skinparam activity {
+  BackgroundColor #F3F3F3
+  BorderColor #555555
+  FontColor #111111
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #555555
+  StartColor #111111
+  EndColor #111111
+  BarColor #555555
+}
+skinparam swimlane {
+  BorderColor #222222
+  TitleBackgroundColor #FFFFFF
+  TitleFontColor #111111
+  TitleFontSize 13
+}
+skinparam linetype ortho
+
+|Edge Node|
+note right
+  Edge streaming was established in Part 1;
+  this continuation does not add a new connection state.
+end note
+|Telemetry Service (SciPy)|
+note right
+  The current aggregate feeder window remains
+  available as Virtual Sensing input.
+end note
+|Diagnostics Service|
+start
+:Continue from Part 1 (A) with the\nmacro-event classification result;
+if (Normal Motor Inrush?) then (Yes)
+  :Suppress false overload alarm; retain\nNormal Motor Startup / Inrush classification;
+else (No)
+  :Retain abnormal macro-event classification;
+endif
+fork
+  :Check 3-phase voltage for Single-Phasing\nEmit Critical alert via INotification when detected;
+fork again
+  :Accumulate generator idle time per 12-hour shift\nEmit Warning when cumulative idle exceeds 30 minutes;
+end fork
+:Run PyTorch 1D-CNN on current residual\nwindows and harmonic spectra;
+if (Fault / anomaly confirmed?) then (Yes)
+  :Publish suspected fault event to\nLocalization Service [IFaultDiagnostics];
+else (No)
+  :Record Normal / no-confirmed-fault outcome;
+  detach
+endif
+
+|Localization Service|
+:Receive suspected fault event with the\ncurrent aggregate feeder reading window;
+:Run Virtual Sensor disaggregation and\ncalculate machine states, power and health;
+if (Energy balance within +/-8%?) then (Yes)
+  :Accept balanced soft-sensor estimates;
+else (No)
+  :Normalize estimates and log calibration warning;
+endif
+:Rank Top-3 suspected downstream machines\nby confidence score;
+:Query active Topology DAG [IGridTopology];
+:Exclude locked / de-energized branches;
+if (Confident active candidate found?) then (Yes)
+  :Attach machine ID, upstream breaker\nand branch path;
+  :Broadcast live red topology highlight\nover WebSocket [IVirtualLocalization];
+else (No)
+  :Publish low-confidence / feeder-level\nresult for Plant Operator review;
+endif
+stop
+@enduml
