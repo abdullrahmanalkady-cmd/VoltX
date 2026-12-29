@@ -1,0 +1,110 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-12-29T15:50:00.000Z" agent="OpenAI" version="24.7.17" type="device">
+  <diagram id="TopologyService" name="Topology Service">
+    <mxGraphModel dx="2260" dy="1450" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2260" pageHeight="1450" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="toponote" value="Graph invariants: acyclic topology, one parent per machine/breaker branch, no orphan nodes, and positive electrical ratings. Feeder capacity supports a 90% warning and FIFO promotion." style="shape=note;whiteSpace=wrap;html=1;fillColor=#FFF7DB;strokeColor=#C58B27;fontColor=#1F2937;fontSize=12;align=left;verticalAlign=middle;spacing=8;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1120" y="900" width="850" height="115" />
+        </mxCell>
+        <mxCell id="e1" value="commands / queries" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=open;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="toporouter" target="toposervice">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="realizes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=1;startArrow=none;endArrow=block;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="toposervice" target="igrid">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="validate DAG" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=open;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="toposervice" target="validator">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="470" />
+              <mxPoint x="245" y="470" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" value="capacity operations" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=open;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="toposervice" target="capacity">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="820" y="470" />
+              <mxPoint x="750" y="470" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="persist graph" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=open;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="toposervice" target="repository">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1280" y="430" />
+              <mxPoint x="1770" y="430" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" value="owns FIFO queue 1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=diamond;endArrow=none;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=1;" parent="1" edge="1" source="capacity" target="fifo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="stores graph nodes 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=open;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;" parent="1" edge="1" source="repository" target="node">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1770" y="840" />
+              <mxPoint x="1080" y="840" />
+              <mxPoint x="1080" y="1010" />
+              <mxPoint x="825" y="1010" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" value="inherits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=block;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="feeder" target="node">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="inherits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=block;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="breaker" target="node">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1060" y="1160" />
+              <mxPoint x="1060" y="1130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="inherits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;dashed=0;startArrow=none;endArrow=block;endFill=0;fontSize=11;fontColor=#475569;labelBackgroundColor=#FFFFFF;startFill=0;" parent="1" edge="1" source="machine" target="node">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1500" y="1190" />
+              <mxPoint x="1500" y="1330" />
+              <mxPoint x="825" y="1330" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="toporouter" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;TopologyRouter&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- topologyService: TopologyService&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ submitTopologyUpdate(nodes, edges)&lt;br&gt;+ getGridTopology(areaId)&lt;br&gt;+ requestCapacity(areaId)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="70" y="150" width="350" height="185" />
+        </mxCell>
+        <mxCell id="toposervice" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;TopologyService&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- validator: DAGValidator&lt;br&gt;- capacityManager: CapacityManager&lt;br&gt;- repository: TopologyRepository&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ validateAndSaveGraph()&lt;br&gt;+ loadReferenceTemplate()&lt;br&gt;+ moveMachineBranch()&lt;br&gt;+ getGridTopology(areaId)&lt;br&gt;+ registerMachineLoad()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="620" y="130" width="430" height="285" />
+        </mxCell>
+        <mxCell id="igrid" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;color:#475569;font-size:11px;&quot;&gt;«interface»&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;IGridTopology&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;&amp;nbsp;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ getGridTopology(areaId)&lt;br&gt;+ getNodeStatus(nodeId)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F3E8FF;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;dashed=1;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1780" y="170" width="400" height="170" />
+        </mxCell>
+        <mxCell id="validator" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;DAGValidator&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- allowSingleParent: Boolean&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ checkAcyclic(nodes, edges)&lt;br&gt;+ findOrphans(nodes)&lt;br&gt;+ checkParentRules(edges)&lt;br&gt;+ validateRatings(node)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="70" y="570" width="350" height="220" />
+        </mxCell>
+        <mxCell id="capacity" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;CapacityManager&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- warningThreshold: 90%&lt;br&gt;- queue: FIFOQueue&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ calculateUtilization(feeder)&lt;br&gt;+ registerLoad(machine, feeder)&lt;br&gt;+ enqueueIfOverCapacity()&lt;br&gt;+ splitFeeder(feeder)&lt;br&gt;+ promoteQueue(feeder)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="550" y="560" width="400" height="230" />
+        </mxCell>
+        <mxCell id="fifo" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;FIFOQueue&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- queuedRegistrations: Queue&amp;lt;LoadRequest&amp;gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ enqueue(request)&lt;br&gt;+ peekNext()&lt;br&gt;+ dequeue()&lt;br&gt;+ promoteIfFits(capacity)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1080" y="600" width="330" height="205" />
+        </mxCell>
+        <mxCell id="repository" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;TopologyRepository&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;- graphVersion: Version&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ saveGraph(nodes, edges)&lt;br&gt;+ findGraph(areaId)&lt;br&gt;+ updateNodeRatings()&lt;br&gt;+ getActiveTopology()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1580" y="570" width="390" height="201" />
+        </mxCell>
+        <mxCell id="node" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;color:#475569;font-size:11px;&quot;&gt;«abstract»&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;TopologyNode&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ nodeId: UUID&lt;br&gt;+ name: String&lt;br&gt;+ ratedPower: kW|kVA&lt;br&gt;+ nominalCurrent: A&lt;br&gt;+ phase: PhaseType&lt;br&gt;+ impedanceWeight: Decimal&lt;br&gt;+ status: NodeStatus&lt;br&gt;+ parentNodeId: UUID?&lt;br&gt;+ children: TopologyNode[]&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ assignParent(parent)&lt;br&gt;+ updateElectricalRatings()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="630" y="1030" width="390" height="355" />
+        </mxCell>
+        <mxCell id="feeder" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;Feeder&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ maxCapacityKVA: Decimal&lt;br&gt;+ currentLoadKVA: Decimal&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ remainingCapacity()&lt;br&gt;+ utilizationPercent()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="80" y="1100" width="320" height="190" />
+        </mxCell>
+        <mxCell id="breaker" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;Breaker&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ ratedCurrentA: Decimal&lt;br&gt;+ breakerState: BreakerState&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ isActive()&lt;br&gt;+ isLocked()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1110" y="1100" width="320" height="190" />
+        </mxCell>
+        <mxCell id="machine" value="&lt;table style=&quot;width:100%;border-collapse:collapse;font-family:Arial,sans-serif;&quot; cellpadding=&quot;4&quot; cellspacing=&quot;0&quot;&gt;&lt;tr&gt;&lt;td style=&quot;text-align:center;font-weight:bold;font-size:15px;&quot;&gt;MachineNode&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ machineType: String&lt;br&gt;+ profileId: String&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td style=&quot;border-top:1px solid #64748b;font-size:11px;&quot;&gt;+ getRatedLoad()&lt;br&gt;+ moveToBreaker()&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#1F2937;fontSize=12;verticalAlign=middle;spacing=6;" parent="1" vertex="1">
+          <mxGeometry relative="0" as="geometry" x="1660" y="1100" width="360" height="190" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
