@@ -1,0 +1,62 @@
+@startuml
+ title Sequence Diagram - UC-11 Manage Explainability
+ autonumber
+ hide footbox
+ skinparam backgroundColor white
+ skinparam shadowing false
+skinparam sequence {
+  ParticipantBackgroundColor #F8FAFC
+  ParticipantBorderColor #334155
+  ParticipantFontColor #0F172A
+  ActorBorderColor #334155
+  ActorFontColor #0F172A
+  LifeLineBorderColor #94A3B8
+  ArrowColor #334155
+  ActivationBorderColor #475569
+  ActivationBackgroundColor #DBEAFE
+  NoteBackgroundColor #FEFCE8
+  NoteBorderColor #CA8A04
+ }
+
+actor "Maintenance Engineer" as Engineer
+actor "Project Evaluator" as Evaluator
+participant "Diagnostics Service\n<<service>>" as Diagnostics
+participant "Public Dataset\n<<external source>>" as Dataset
+
+Engineer -> Diagnostics : expandAlert(ANOM-7741) [IExplainability]
+activate Diagnostics
+Diagnostics -> Diagnostics : computeSHAPOrGradientSaliency()
+alt Valid feature vector and non-empty explanation
+  Diagnostics -> Diagnostics : formatPlainLanguageSummaryAndFeatureBars()
+else Explainer failure or corrupted features
+  Diagnostics -> Diagnostics : buildFallbackHarmonicAndRMSRuleSummary()
+end
+Diagnostics -> Diagnostics : verifyExplanationPayloadIsNonEmpty()
+Diagnostics --> Engineer : Explanation and feature importance for ANOM-7741
+deactivate Diagnostics
+
+Evaluator -> Diagnostics : requestBenchmarkReport(TEST-SEED42) [IExplainability]
+activate Diagnostics
+Diagnostics -> Dataset : retrieveHeldOutProfileSplit(TEST-SEED42)
+activate Dataset
+Dataset --> Diagnostics : common test data and provenance
+deactivate Dataset
+Diagnostics -> Diagnostics : evaluateThresholdsIsolationForestRF1DCNNAndLSTM_GRU()
+Diagnostics -> Diagnostics : calculatePrecisionRecallF1MacroF1AndConfusionMatrices()
+Diagnostics -> Diagnostics : attachProvenanceToEveryMetricRow()
+alt Provenance labels are consistent
+  Diagnostics --> Evaluator : Side-by-side benchmark metrics and confusion matrices
+  Evaluator -> Diagnostics : exportBenchmarkMetrics(CSV) [IExplainability]
+  Diagnostics -> Diagnostics : serializeRowsWithProvenanceBadges()
+  Diagnostics --> Evaluator : CSV with per-row data provenance
+else Mixed sources requested as one unlabeled score
+  Diagnostics --> Evaluator : Reject aggregation; return separated provenance tables
+end
+
+deactivate Diagnostics
+
+note over Engineer, Diagnostics
+User Story: As an Engineer or Evaluator, I want explainable alerts and comparable multi-model benchmarks with explicit data provenance.
+Traceability: UC-11 | FR 11.1-11.3 | Interaction Scenario 11
+end note
+@enduml
