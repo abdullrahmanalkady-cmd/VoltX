@@ -1,0 +1,79 @@
+@startuml
+title Sequence Diagram - UC-01 Manage Authentication (User Service)
+hide footbox
+
+actor "User" as User
+actor "System Administrator" as Admin
+participant "User Service\n<<service>>" as UserSvc
+participant "Alert Service\n<<external>>" as Alert
+
+opt New Account Registration
+    User -> UserSvc : RegisterAccount(Name, Email, Password) [IAccount]
+    activate UserSvc
+    alt Valid and unique email
+        UserSvc -> UserSvc : HashPasswordAndCreateInactiveAccount()
+        UserSvc --> User : RegistrationPendingAdminActivation
+    else Duplicate email or invalid input
+        UserSvc --> User : HTTP 409 Conflict / ValidationError
+    end
+    deactivate UserSvc
+end
+
+opt Admin assigns factory role and activates the account (BRD v1.1)
+    Admin -> UserSvc : AssignFactoryRoleAndActivate(UserId, Role) [IAccount]
+    activate UserSvc
+    alt Admin is authorized
+        UserSvc -> UserSvc : UpdateAccountRoleAndStatus()
+        UserSvc --> Admin : AccountActivated
+    else Admin is unauthorized
+        UserSvc --> Admin : HTTP 403 Forbidden
+    end
+    deactivate UserSvc
+end
+
+User -> UserSvc : Login(Email, Password) [IAccount]
+activate UserSvc
+UserSvc -> UserSvc : VerifyCredentialsAndAccountStatus() [IAuthentication]
+alt Valid credentials and active account
+    UserSvc -> UserSvc : IssueSignedJWT(UserId, Role, Expiry)
+    UserSvc --> User : GrantAccess(SessionToken)
+else Invalid credentials
+    UserSvc --> User : HTTP 401 Unauthorized
+else Account is inactive
+    UserSvc --> User : AccountActivationRequired
+end
+deactivate UserSvc
+
+opt Password Recovery
+    User -> UserSvc : RequestPasswordReset(Email) [IPasswordRecovery]
+    activate UserSvc
+    UserSvc -> UserSvc : GenerateAndStoreResetToken() [IResetTokenStore]
+    UserSvc -> Alert : SendResetLink(Email, ResetToken) [IAlertService]
+    activate Alert
+    Alert --> UserSvc : ResetLinkDispatched
+    deactivate Alert
+    UserSvc --> User : DisplayResetEmailSentMessage
+    deactivate UserSvc
+end
+
+opt Profile or Password Update
+    User -> UserSvc : UpdateProfileOrPassword(Changes, CurrentPassword) [IAccount]
+    activate UserSvc
+    UserSvc -> UserSvc : VerifyRoleAndCurrentCredentials()
+    alt Authorized role and valid credentials
+        UserSvc -> UserSvc : HashAndPersistProfileChanges()
+        UserSvc --> User : ProfileUpdated
+    else Invalid current credentials
+        UserSvc --> User : HTTP 401 Unauthorized
+    else Role is not authorized
+        UserSvc --> User : HTTP 403 Forbidden
+    end
+    deactivate UserSvc
+end
+
+User -> UserSvc : Logout(SessionToken) [IAccount]
+activate UserSvc
+UserSvc -> UserSvc : AddJWTToTokenBlocklist()
+UserSvc --> User : SessionRevoked
+deactivate UserSvc
+@enduml

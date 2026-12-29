@@ -1,0 +1,70 @@
+
+@startuml
+title Sequence Diagram - UC-04 Manage Monitoring (Telemetry Service)
+hide footbox
+autoactivate on
+
+actor "Maintenance Engineer" as Engineer
+participant "Edge Node\n<<external>>" as Edge
+participant "MQTT Broker\n<<external>>" as MQTT
+participant "Telemetry Service\n<<service>>" as Tel
+participant "Diagnostics Service\n<<service>>" as Diag
+
+Tel -> MQTT : SubscribeTelemetryTopics(RMS_Topic, Waveform_Topic) [IMQTTBroker]
+MQTT --> Tel : SubscriptionReady
+
+Edge -> MQTT : PublishPZEMRMSReading(1Hz, Voltage, Current, Power, PF, Frequency) [IEdgeNode]
+MQTT --> Edge : PublishAcknowledgement
+MQTT -> Tel : DeliverRMSReading(PhaseVoltages, AggregateMetrics) [IMQTTBroker]
+Tel -> Tel : ValidateRMSPayloadAndTimestamp()
+Tel -> Tel : BuildReadingWindowAndCheckPhaseBalance()
+Tel -> Tel : DetectContactorStartupSag()
+Tel --> MQTT : RMSReadingAccepted
+
+Edge -> MQTT : PublishCTWaveformWindow(2to5kHz, CurrentSamples) [IEdgeNode]
+MQTT --> Edge : PublishAcknowledgement
+MQTT -> Tel : DeliverHighRateWaveformWindow() [IMQTTBroker]
+Tel -> Tel : ValidateWaveformSchemaAndSampleCount()
+Tel --> MQTT : WaveformWindowAccepted
+
+alt Valid telemetry and waveform payloads
+
+    Tel -> Tel : UpdateEdgeConnectionHealth(Online)
+
+    Tel -> Diag : PublishWindowedTelemetryAndWaveform(WindowId, RMSFeatures, WaveformWindow) [ITelemetryMonitoring]
+    Diag --> Tel : StreamConsumed
+
+    Engineer -> Tel : ViewLiveMonitoring(DeviceId) [ITelemetryMonitoring]
+    Tel --> Engineer : DisplayLiveMetricsPhaseSagAndNodeHealth
+
+else Malformed MQTT payload
+
+    Tel -> MQTT : PublishMalformedFrameToDLQ(dlq/telemetry, Payload, Reason) [IMQTTBroker]
+    MQTT --> Tel : DLQPublishAcknowledged
+
+    Engineer -> Tel : RequestDataQualityStatus(DeviceId) [ITelemetryMonitoring]
+    Tel --> Engineer : DisplayDataQualityWarning
+
+end
+
+opt Local LAN disconnection and recovery (up to 30 minutes)
+
+    MQTT -> Tel : EdgeConnectionLostOrDelayed() [IMQTTBroker]
+    Tel -> Tel : MarkEdgeHealthDelayedOffline()
+    Tel --> MQTT : EdgeHealthUpdated
+
+    Edge -> Edge : BufferTimestampedFramesInLocalFlash()
+
+    ... LAN connection is restored ...
+
+    Edge -> MQTT : ReconnectAndFlushBufferedFramesChronologically() [IEdgeNode]
+    MQTT --> Edge : ReconnectionAcknowledged
+
+    MQTT -> Tel : DeliverBufferedFramesInTimestampOrder() [IMQTTBroker]
+    Tel -> Tel : RebuildContinuousReadingWindows()
+    Tel -> Tel : MarkEdgeHealthOnlineAndVerifyNoGaps()
+    Tel --> MQTT : BufferedBatchAccepted
+
+end
+
+@enduml

@@ -1,0 +1,56 @@
+@startuml
+title Sequence Diagram - UC-10 Manage Fault Localization (Localization Service)
+hide footbox
+
+actor "Plant Operator" as Operator
+actor "Maintenance Engineer" as Engineer
+participant "Diagnostics Service\n<<service>>" as Diag
+participant "Localization Service\n<<service>>" as Loc
+participant "Topology Service\n<<service>>" as Topo
+
+Diag -> Loc : SendFaultEventAndTopThreeSuspectScores(EventId, Suspects) [IFaultDiagnostics]
+activate Loc
+Loc -> Topo : QueryActiveTopologyDAG(AreaId) [IGridTopology]
+activate Topo
+Topo --> Loc : GridTopologyAndBreakerStates
+ deactivate Topo
+
+Loc -> Loc : CorrelateSuspectScoresWithBranchImpedanceAndBreakerStates()
+alt Top-ranked suspect branch is active
+    Loc -> Loc : SelectMostLikelyMachineAndUpstreamBreaker()
+else Top-ranked suspect is behind a locked or de-energized breaker
+    Loc -> Loc : ExcludeUnavailableBranchAndSelectNextActiveSuspect()
+end
+Loc -> Loc : AttachNodeIdBreakerIdPathAndFeederLoadShare()
+
+alt Dashboard WebSocket is connected
+    Loc --> Operator : PushLiveLocalizedFaultAndRedPathHighlight() [IVirtualLocalization]
+    Loc --> Engineer : PushLiveLocalizedFaultAndRedPathHighlight() [IVirtualLocalization]
+else Dashboard WebSocket is disconnected
+    Operator -> Loc : PollCurrentLocalizationHighlights(AreaId) [IVirtualLocalization]
+    Loc --> Operator : ReturnLatestLocalizedFaultPayload
+    Engineer -> Loc : PollCurrentLocalizationHighlights(AreaId) [IVirtualLocalization]
+    Loc --> Engineer : ReturnLatestLocalizedFaultPayload
+end
+
+opt User inspects the highlighted branch
+    Engineer -> Loc : RequestBranchFaultInspection(NodeId) [IVirtualLocalization]
+    Loc -> Loc : PrepareBreakerRatingsLoadShareAndFaultContext()
+    Loc --> Engineer : DisplayBranchInspectionDetailsAndLOTOEntryPoint
+end
+
+opt Incident is marked resolved (UC-10 A1)
+    Loc -> Loc : ClearLocalizedIncidentAndRestoreBranchColor()
+    Loc --> Operator : RestoreBranchPathColorToNormalGreen [IVirtualLocalization]
+    Loc --> Engineer : RestoreBranchPathColorToNormalGreen [IVirtualLocalization]
+end
+
+note over Loc
+UC-10 A1 names Notification Service as the source of the resolution status.
+The current Localization Component Diagram does not show an inbound
+Notification interface. Confirm that Level-1 connection before adding
+an external Notification lifeline or interface label.
+end note
+
+deactivate Loc
+@enduml

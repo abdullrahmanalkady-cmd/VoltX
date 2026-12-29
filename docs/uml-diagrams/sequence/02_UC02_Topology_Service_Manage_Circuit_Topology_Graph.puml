@@ -1,0 +1,37 @@
+@startuml
+title Sequence Diagram - UC-02 Manage Circuit Topology Graph (Topology Service)
+hide footbox
+
+actor "Plant Operator / System Administrator" as Editor
+participant "Topology Service\n<<service>>" as Topo
+participant "Localization Service\n<<service>>" as Loc
+
+Editor -> Topo : LoadReferencePlantTemplate() [ITopologyCommands]
+activate Topo
+Topo -> Topo : ParseReferencePlantTemplate()
+Topo -> Topo : BuildDAG(GEN-01, MDB-01, Feeders, Breakers, Machines)
+Editor -> Topo : UpdateNodeElectricalParameters(NodeId, RatedPower, NominalCurrent, Phase, ImpedanceWeight) [ITopologyCommands]
+Topo -> Topo : ValidateDAGAndNodeRules()
+
+alt Valid acyclic topology and valid electrical parameters
+    Topo -> Topo : PersistGraphVersion() [IGraphStore]
+    Topo -> Topo : UpdateLiveOperationalStatus()
+    Topo --> Editor : ConfirmTopologyUpdated(GraphVersion)
+    Topo -> Loc : PublishUpdatedTopology(GraphVersion, GridTopologyGraph) [IGridTopology]
+    activate Loc
+    Loc --> Topo : TopologyGraphAccepted
+    deactivate Loc
+    opt Move a machine to another branch
+        Editor -> Topo : ReassignMachineBranch(MachineId, NewBreakerId) [ITopologyCommands]
+        Topo -> Topo : RevalidateParentAndAcyclicity()
+        Topo -> Topo : UpdateParentLink()
+        Topo --> Editor : MachineBranchUpdated
+    end
+else Cyclic, orphan, or multi-parent topology
+    Topo --> Editor : RejectUpdate("Invalid Topology Configuration")
+else Invalid electrical parameter
+    Topo --> Editor : RejectUpdate("Electrical values must be positive")
+end
+
+deactivate Topo
+@enduml

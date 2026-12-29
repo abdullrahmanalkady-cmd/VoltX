@@ -1,0 +1,47 @@
+@startuml
+title Sequence Diagram - UC-11 Manage Explainability (Diagnostics Service)
+hide footbox
+
+actor "Maintenance Engineer" as Engineer
+actor "Project Evaluator" as Evaluator
+participant "Diagnostics Service\n<<service>>" as Diag
+participant "Public Dataset\n<<external>>" as Dataset
+
+opt Explain an anomaly alert (FR 11.1)
+    activate Diag
+    Diag -> Diag : OnAnomalyFlagged(EventId, ModelType, FeatureVector)
+    Diag -> Diag : ComputeSHAPOrGradientSaliencyAttributions()
+    alt Non-empty explanation generated
+        Diag -> Diag : FormatPlainLanguageExplanationAndFeatureBars()
+    else Explainer fails or feature vector is corrupted
+        Diag -> Diag : GenerateFallbackHarmonicAndRMSRuleSummary()
+    end
+    Diag -> Diag : VerifyExplanationPayloadIsNonEmpty()
+    Diag --> Engineer : AttachExplanationAndFeatureImportanceToAlert [IExplainability]
+    Engineer -> Diag : ViewAlertExplanation(EventId) [IExplainability]
+    Diag --> Engineer : DisplayPlainLanguageExplanationAndFeatureBars
+    deactivate Diag
+end
+
+opt Multi-model benchmarking (FR 11.2)
+    Evaluator -> Diag : RequestBenchmarkReport(HeldOutSplitId) [IExplainability]
+    activate Diag
+    Diag -> Dataset : RetrieveIdenticalHeldOutProfileSplit(HeldOutSplitId) [IPublicDataset]
+    activate Dataset
+    Dataset --> Diag : HeldOutEvaluationDataAndProvenance
+    deactivate Dataset
+    Diag -> Diag : EvaluateStatisticalIsolationForestRandomForest1DCNNAndLSTMGRU()
+    Diag -> Diag : CalculatePrecisionRecallF1MacroF1AndConfusionMatrices()
+    Diag -> Diag : AttachLivePublicOrSyntheticProvenanceToEachResult()
+    alt Provenance labels are consistent
+        Diag --> Evaluator : DisplaySideBySideBenchmarkMetricsAndProvenance
+        opt Export provenance bundle (FR 11.3)
+            Evaluator -> Diag : ExportBenchmarkMetrics(JSONorCSV) [IExplainability]
+            Diag --> Evaluator : DownloadMetricsWithPerRowProvenanceTags
+        end
+    else Mixed provenance requested as one unlabeled score
+        Diag --> Evaluator : RejectMixedProvenanceAndSeparateResults
+    end
+    deactivate Diag
+end
+@enduml
