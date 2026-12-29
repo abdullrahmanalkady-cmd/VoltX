@@ -8,5 +8,5 @@
 
 ## Checklist
 - [ ] Matches exact Subsystem & Interface names from the Component Diagram
-- [ ] Uploaded exported image (`.png` / `.jpg`) inside `Pictures/` and source file (`.puml` / `.drawio`) inside `source/` (or `draw.io/` for `architecture-diagrams`)
+- [ ] Uploaded exported image (`.png` / `.jpg`) inside `Pictures/` and source file (`.puml` / `.drawio`) inside `source/`
 - [ ] Linked the Issue number above (`Closes #...`)
