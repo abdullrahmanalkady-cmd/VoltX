@@ -7,13 +7,14 @@ actor "Maintenance Engineer" as Engineer
 participant "Diagnostics Service\n<<service>>" as Diag
 participant "Localization Service\n<<service>>" as Loc
 participant "Topology Service\n<<service>>" as Topo
+participant "Notification Service\n<<service>>" as Notif
 
 Diag -> Loc : SendFaultEventAndTopThreeSuspectScores(EventId, Suspects) [IFaultDiagnostics]
 activate Loc
 Loc -> Topo : QueryActiveTopologyDAG(AreaId) [IGridTopology]
 activate Topo
 Topo --> Loc : GridTopologyAndBreakerStates
- deactivate Topo
+deactivate Topo
 
 Loc -> Loc : CorrelateSuspectScoresWithBranchImpedanceAndBreakerStates()
 alt Top-ranked suspect branch is active
@@ -21,7 +22,7 @@ alt Top-ranked suspect branch is active
 else Top-ranked suspect is behind a locked or de-energized breaker
     Loc -> Loc : ExcludeUnavailableBranchAndSelectNextActiveSuspect()
 end
-Loc -> Loc : AttachNodeIdBreakerIdPathAndFeederLoadShare()
+Loc -> Loc : AttachNodeIdBreakerIdPathFeederZoneAndLoadShare()
 
 alt Dashboard WebSocket is connected
     Loc --> Operator : PushLiveLocalizedFaultAndRedPathHighlight() [IVirtualLocalization]
@@ -39,17 +40,19 @@ opt User inspects the highlighted branch
     Loc --> Engineer : DisplayBranchInspectionDetailsAndLOTOEntryPoint
 end
 
-opt Incident is marked resolved (UC-10 A1)
+' UC-10 A1: Notification Service is explicitly named as the source of incident resolution.
+opt Notification Service marks the incident resolved (UC-10 A1)
+    Notif -> Loc : PublishIncidentResolved(EventId, ResolutionStatus) [INotification]
     Loc -> Loc : ClearLocalizedIncidentAndRestoreBranchColor()
     Loc --> Operator : RestoreBranchPathColorToNormalGreen [IVirtualLocalization]
     Loc --> Engineer : RestoreBranchPathColorToNormalGreen [IVirtualLocalization]
 end
 
-note over Loc
-UC-10 A1 names Notification Service as the source of the resolution status.
-The current Localization Component Diagram does not show an inbound
-Notification interface. Confirm that Level-1 connection before adding
-an external Notification lifeline or interface label.
+note over Loc, Notif
+The UC-10 definition requires Notification Service to signal incident resolution.
+This sequence models that interaction through INotification. The Localization
+Service Component Diagram must also show the matching inbound interface before
+this replacement is treated as final architecture-approved work.
 end note
 
 deactivate Loc
