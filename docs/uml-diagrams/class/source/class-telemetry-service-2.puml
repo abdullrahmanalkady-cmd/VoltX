@@ -1,0 +1,104 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Telemetry Service (2/2): Transient Analysis and Feature Forwarding
+
+class TelemetryRouter <<controller>> {
+  - transients: ITransientAnalysis
+  + getSpectrum(windowId: UUID): SpectrumView
+}
+interface ITransientAnalysis {
+  + analyzeWindow(window: WaveformWindow): HarmonicSignature
+  + getSpectrum(windowId: UUID): SpectrumView
+  + checkSag(window: TelemetryWindow): Decimal
+}
+class TelemetryService <<service>>
+class TransientService <<service>> {
+  - processor: ISignalProcessor
+  - results: ISignatureStore
+  - forwarder: IFeatureForwarder
+  + analyzeWindow(window: WaveformWindow): HarmonicSignature
+  + getSpectrum(windowId: UUID): SpectrumView
+  + checkSag(window: TelemetryWindow): Decimal
+}
+interface ISignalProcessor {
+  + computeFFT(window: WaveformWindow): HarmonicSignature
+  + computeSTFT(window: WaveformWindow): Spectrogram
+  + detectSag(window: TelemetryWindow): Decimal
+}
+interface ISignatureStore {
+  + save(windowId: UUID, signature: HarmonicSignature, spectrogram: Spectrogram): void
+  + find(windowId: UUID): SpectrumView
+}
+interface IFeatureForwarder {
+  + forward(vector: FeatureVector): void
+  + forwardWindow(window: WaveformWindow): void
+}
+class SciPySignalProcessor <<adapter>> {
+  + computeFFT(window: WaveformWindow): HarmonicSignature
+  + computeSTFT(window: WaveformWindow): Spectrogram
+  + detectSag(window: TelemetryWindow): Decimal
+}
+class SignatureRepository <<repository>> {
+  + save(windowId: UUID, signature: HarmonicSignature, spectrogram: Spectrogram): void
+  + find(windowId: UUID): SpectrumView
+}
+interface IDatabase
+class MQTTFeaturePublisher <<adapter>> {
+  - broker: IMQTTBroker
+  + forward(vector: FeatureVector): void
+  + forwardWindow(window: WaveformWindow): void
+  topicFor(provenance, kind): String
+}
+interface IMQTTBroker
+class MosquittoClient <<adapter>>
+class HarmonicSignature <<value object>> {
+  + windowId: UUID
+  + fundamentalA: Decimal
+  + harmonics: Map<Integer, Decimal>
+  + thdPercent: Decimal
+  + crestFactor: Decimal
+  + sagVolts: Decimal
+  + sagPercent: Decimal
+  + rampSymmetry: Decimal
+}
+class FeatureVector <<value object>> {
+  + windowId: UUID
+  + nodeId: UUID
+  + provenance: String
+  + timeFeatures: Map<String, Decimal>
+  + frequencyFeatures: Map<String, Decimal>
+}
+class WaveformWindow <<entity>> {
+  - windowId: UUID
+  - nodeId: UUID
+  - provenance: String
+  - sampleRateHz: Integer
+  - samples: List<Decimal>
+}
+
+TelemetryRouter --> ITransientAnalysis
+TelemetryService --> ITransientAnalysis
+TransientService ..|> ITransientAnalysis
+TransientService --> ISignalProcessor
+TransientService --> ISignatureStore
+TransientService --> IFeatureForwarder
+SciPySignalProcessor ..|> ISignalProcessor
+SignatureRepository ..|> ISignatureStore
+SignatureRepository --> IDatabase
+MQTTFeaturePublisher ..|> IFeatureForwarder
+MQTTFeaturePublisher --> IMQTTBroker
+MosquittoClient ..|> IMQTTBroker
+SciPySignalProcessor ..> HarmonicSignature : creates
+TransientService ..> FeatureVector : creates
+TransientService ..> WaveformWindow : analyzes
+
+legend bottom left
+Publishes to live/features and live/windows, or sim/..., according to provenance.
+endlegend
+@enduml

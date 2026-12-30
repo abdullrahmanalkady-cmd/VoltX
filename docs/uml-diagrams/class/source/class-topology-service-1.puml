@@ -1,0 +1,141 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Topology Service (1/2): Graph Editing and Validation
+
+class TopologyRouter <<controller>> {
+  - editor: ITopologyEditor
+  - grid: IGridTopology
+  + getGridTopology(areaId: UUID): TopologyGraph
+  + loadReferenceTemplate(): TopologyGraph
+  + saveNodeRatings(nodeId: UUID, rating: NodeElectricalRating): void
+  + addMachine(machine: MachineNode, breakerId: UUID): void
+}
+interface ITopologyEditor {
+  + loadReferenceTemplate(): TopologyGraph
+  + updateNodeRatings(nodeId: UUID, rating: NodeElectricalRating): void
+  + addMachine(machine: MachineNode, breakerId: UUID): void
+}
+interface IGridTopology {
+  + getGridTopology(areaId: UUID): TopologyGraph
+}
+class TopologyService <<service>> {
+  - store: ITopologyStore
+  - templates: IPlantTemplateProvider
+  - validator: IGraphValidator
+  + loadReferenceTemplate(): TopologyGraph
+  + updateNodeRatings(nodeId: UUID, rating: NodeElectricalRating): void
+  + addMachine(machine: MachineNode, breakerId: UUID): void
+  + getGridTopology(areaId: UUID): TopologyGraph
+}
+interface ITopologyStore {
+  + saveGraph(graph: TopologyGraph): GraphVersion
+  + findGraph(areaId: UUID): TopologyGraph
+}
+interface IPlantTemplateProvider {
+  + loadReferencePlant(): TopologyGraph
+}
+interface IGraphValidator {
+  + validate(graph: TopologyGraph): ValidationResult
+}
+class GraphValidator <<service>> {
+  - rules: List<IValidationRule>
+  + validate(graph: TopologyGraph): ValidationResult
+}
+interface IValidationRule {
+  + check(graph: TopologyGraph): ValidationResult
+}
+class AcyclicityRule <<strategy>> {
+  + check(graph: TopologyGraph): ValidationResult
+}
+class OrphanNodeRule <<strategy>> {
+  + check(graph: TopologyGraph): ValidationResult
+}
+class SingleParentRule <<strategy>> {
+  + check(graph: TopologyGraph): ValidationResult
+}
+class PositiveRatingRule <<strategy>> {
+  + check(graph: TopologyGraph): ValidationResult
+}
+class TopologyRepository <<repository>> {
+  + saveGraph(graph: TopologyGraph): GraphVersion
+  + findGraph(areaId: UUID): TopologyGraph
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class ReferencePlantLoader <<adapter>> {
+  + loadReferencePlant(): TopologyGraph
+}
+class TopologyGraph <<entity>> {
+  - graphId: UUID
+  - areaId: UUID
+  - version: Integer
+  + addNode(node: TopologyNode, parentId: UUID): void
+}
+abstract class TopologyNode <<entity>> {
+  - nodeId: UUID
+  - parentId: UUID
+  - name: String
+  - status: NodeStatus
+}
+class Feeder <<entity>> {
+  - maxCapacityKVA: Decimal
+  - currentLoadKVA: Decimal
+  + canAccept(loadKVA: Decimal): Boolean
+  + utilizationPercent(): Decimal
+}
+class Breaker <<entity>> {
+  - ratedCurrentA: Decimal
+}
+class MachineNode <<entity>> {
+  - loadKVA: Decimal
+}
+class Transformer <<entity>> {
+  - ratedKVA: Decimal
+}
+class Busbar <<entity>> {
+  - ratedCurrentA: Decimal
+}
+class NodeElectricalRating <<value object>> {
+  + ratedPowerKW: Decimal
+  + nominalCurrentA: Decimal
+  + phaseCount: Integer
+  + impedanceWeight: Decimal
+}
+
+TopologyRouter --> ITopologyEditor
+TopologyRouter --> IGridTopology
+TopologyService ..|> ITopologyEditor
+TopologyService ..|> IGridTopology
+TopologyService --> ITopologyStore
+TopologyService --> IPlantTemplateProvider
+TopologyService --> IGraphValidator
+GraphValidator ..|> IGraphValidator
+GraphValidator o-- "1..*" IValidationRule
+AcyclicityRule ..|> IValidationRule
+OrphanNodeRule ..|> IValidationRule
+SingleParentRule ..|> IValidationRule
+PositiveRatingRule ..|> IValidationRule
+TopologyRepository ..|> ITopologyStore
+TopologyRepository --> IDatabase
+ReferencePlantLoader ..|> IPlantTemplateProvider
+TopologyRepository ..> TopologyGraph : persists
+TopologyGraph *-- "1..*" TopologyNode
+TopologyNode <|-- Feeder
+TopologyNode <|-- Breaker
+TopologyNode <|-- MachineNode
+TopologyNode <|-- Transformer
+TopologyNode <|-- Busbar
+TopologyNode *-- "1..*" NodeElectricalRating
+
+legend bottom left
+Strategy: 4 validation rules. Clients read the graph over REST (IGridTopology). Breaker/LOTO runtime state belongs to Control Service.
+endlegend
+@enduml

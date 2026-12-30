@@ -1,0 +1,125 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - User Service (2/2): Sessions and Password Recovery
+
+class AuthRouter <<controller>> {
+  - access: IAccessControl
+  - recovery: IPasswordRecovery
+  + authorize(token: String, endpoint: String): Boolean
+  + requestPasswordReset(email: String): void
+  + resetPassword(resetToken: String, newPassword: String): void
+}
+interface IAccessControl {
+  + authorize(token: String, endpoint: String): Boolean
+}
+interface IPasswordRecovery {
+  + requestPasswordReset(email: String): void
+  + resetPassword(resetToken: String, newPassword: String): void
+}
+class AccessControlService <<service>> {
+  - tokens: ITokenIssuer
+  - blocklist: ITokenBlocklist
+  - policy: IRolePolicy
+  + authorize(token: String, endpoint: String): Boolean
+}
+class PasswordRecoveryService <<service>> {
+  - repository: IUserRepository
+  - hasher: IPasswordHasher
+  - tokens: ITokenIssuer
+  - blocklist: ITokenBlocklist
+  - notifier: IResetNotifier
+  + requestPasswordReset(email: String): void
+  + resetPassword(resetToken: String, newPassword: String): void
+}
+interface ITokenIssuer {
+  + issueToken(userId: UUID, role: Role, purpose: TokenPurpose, expiry: Duration): Token
+  + verifyToken(token: String): AuthSessionClaims
+}
+interface ITokenBlocklist {
+  + revoke(tokenId: UUID, expiresAt: Timestamp): Boolean
+  + contains(tokenId: UUID): Boolean
+}
+interface IResetNotifier {
+  + sendResetLink(email: String, resetToken: String): void
+}
+interface IUserRepository
+interface IPasswordHasher
+class UserService <<service>>
+class JWTManager <<adapter>> {
+  - signingKey: SecretRef
+  + issueToken(userId: UUID, role: Role, purpose: TokenPurpose, expiry: Duration): Token
+  + verifyToken(token: String): AuthSessionClaims
+}
+class TokenBlocklist <<repository>> {
+  + revoke(tokenId: UUID, expiresAt: Timestamp): Boolean
+  + contains(tokenId: UUID): Boolean
+}
+class NotificationClient <<adapter>> {
+  - notifications: INotification
+  + sendResetLink(email: String, resetToken: String): void
+}
+interface INotification {
+  + raiseAlert(request: AlertRequest): Alert
+}
+class AlertRequest <<value object>> {
+  + type: String
+  + recipient: String
+  + message: String
+}
+interface IRolePolicy {
+  + isAllowed(role: Role, endpoint: String): Boolean
+}
+class RolePolicy <<service>> {
+  - permissions: Map<Role, List<String>>
+  + isAllowed(role: Role, endpoint: String): Boolean
+}
+interface IDatabase
+class AuthSessionClaims <<value object>> {
+  + tokenId: UUID  «jti»
+  + userId: UUID
+  + role: Role
+  + purpose: TokenPurpose
+  + expiresAt: Timestamp
+  + isExpired(now: Timestamp): Boolean
+}
+enum TokenPurpose {
+  SESSION
+  PASSWORD_RESET
+}
+
+AuthRouter --> IAccessControl
+AuthRouter --> IPasswordRecovery
+AccessControlService ..|> IAccessControl
+PasswordRecoveryService ..|> IPasswordRecovery
+AccessControlService --> ITokenIssuer
+AccessControlService --> ITokenBlocklist
+PasswordRecoveryService --> ITokenIssuer
+PasswordRecoveryService --> ITokenBlocklist
+PasswordRecoveryService --> IResetNotifier
+PasswordRecoveryService --> IUserRepository
+PasswordRecoveryService --> IPasswordHasher
+UserService --> ITokenIssuer
+UserService --> ITokenBlocklist
+JWTManager ..|> ITokenIssuer
+TokenBlocklist ..|> ITokenBlocklist
+NotificationClient ..|> IResetNotifier
+NotificationClient --> INotification
+NotificationClient ..> AlertRequest : creates
+AccessControlService --> IRolePolicy
+RolePolicy ..|> IRolePolicy
+TokenBlocklist --> IDatabase
+JWTManager ..> AuthSessionClaims : creates
+AuthSessionClaims --> TokenPurpose
+
+legend bottom left
+RBAC rules come from IRolePolicy. Reset links go through notification-service (REST), which relays to local-alert-sink.
+AccessControlService accepts SESSION tokens only. A reset token has purpose PASSWORD_RESET and is revoked on first use
+(revoke returns false if it was already used).
+endlegend
+@enduml

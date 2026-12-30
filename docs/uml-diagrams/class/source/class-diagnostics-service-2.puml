@@ -1,0 +1,110 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Diagnostics Service (2/2): Explainability and Benchmarking
+
+class DiagnosticsRouter <<controller>> {
+  - explain: IExplainability
+  - benchmarking: IModelBenchmarking
+  + getExplanation(eventId: UUID): ExplanationPayload
+  + getBenchmark(splitId: UUID): BenchmarkReport
+  + exportCSV(reportId: UUID): File
+}
+interface IExplainability {
+  + explainFaultEvent(eventId: UUID): ExplanationPayload
+}
+interface IModelBenchmarking {
+  + benchmarkModels(splitId: UUID): BenchmarkReport
+  + exportMetrics(reportId: UUID): File
+}
+class ExplainabilityService <<service>> {
+  - events: IEventStore
+  - explainer: IExplainer
+  + explainFaultEvent(eventId: UUID): ExplanationPayload
+}
+class BenchmarkService <<service>> {
+  - models: List<IClassificationModel>
+  - exporter: IReportExporter
+  - reports: IBenchmarkStore
+  - datasets: IDatasetStore
+  + benchmarkModels(splitId: UUID): BenchmarkReport
+  + exportMetrics(reportId: UUID): File
+}
+interface IEventStore
+interface IExplainer {
+  + explain(event: FaultEvent, features: FeatureVector): ExplanationPayload
+}
+interface IClassificationModel
+interface IReportExporter {
+  + exportCSV(report: BenchmarkReport): File
+}
+interface IBenchmarkStore {
+  + saveReport(report: BenchmarkReport): void
+  + findReport(reportId: UUID): BenchmarkReport
+}
+interface IDatasetStore {
+  + loadSplit(splitId: UUID): DatasetSplit
+}
+class DatasetFileStore <<adapter>> {
+  - basePath: String
+  + loadSplit(splitId: UUID): DatasetSplit
+}
+class DatasetSplit <<value object>> {
+  + splitId: UUID
+  + provenance: String
+  + samples: List<FeatureVector>
+}
+class SHAPExplainer <<adapter>> {
+  + explain(event: FaultEvent, features: FeatureVector): ExplanationPayload
+}
+class CSVReportExporter <<adapter>> {
+  + exportCSV(report: BenchmarkReport): File
+}
+class BenchmarkRepository <<repository>> {
+  + saveReport(report: BenchmarkReport): void
+  + findReport(reportId: UUID): BenchmarkReport
+}
+interface IDatabase
+class EventRepository <<repository>>
+class ExplanationPayload <<value object>> {
+  + summary: String
+  + contributions: Map<String, Decimal>
+}
+class BenchmarkReport <<entity>> {
+  - reportId: UUID
+  - splitId: UUID
+  - metrics: Map<String, Decimal>
+  - provenance: String
+}
+
+DiagnosticsRouter --> IExplainability
+DiagnosticsRouter --> IModelBenchmarking
+ExplainabilityService ..|> IExplainability
+BenchmarkService ..|> IModelBenchmarking
+ExplainabilityService --> IEventStore
+ExplainabilityService --> IExplainer
+BenchmarkService o-- "1..*" IClassificationModel
+BenchmarkService --> IReportExporter
+BenchmarkService --> IBenchmarkStore
+BenchmarkService --> IDatasetStore
+DatasetFileStore ..|> IDatasetStore
+DatasetFileStore ..> DatasetSplit : loads
+SHAPExplainer ..|> IExplainer
+CSVReportExporter ..|> IReportExporter
+BenchmarkRepository ..|> IBenchmarkStore
+BenchmarkRepository --> IDatabase
+EventRepository ..|> IEventStore
+EventRepository --> IDatabase
+SHAPExplainer ..> ExplanationPayload : creates
+BenchmarkService ..> BenchmarkReport : creates
+
+legend bottom left
+Test splits are read from datasets_vol through IDatasetStore.
+Explainability and benchmarking are separate interfaces and services (ISP, SRP). The models are the strategies shown in part 1/2.
+endlegend
+@enduml
