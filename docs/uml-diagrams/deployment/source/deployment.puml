@@ -1,0 +1,108 @@
+@startuml
+skinparam shadowing false
+skinparam linetype polyline
+skinparam defaultFontName Arial
+skinparam arrowThickness 1.5
+title VoltX - Deployment Diagram (Offline-First & Passive Monitoring)
+
+node "Client Workstation" <<device>> #E0F2FE {
+  node "Web Browser" <<executionEnvironment>> as Br #BAE6FD {
+    artifact "React SPA (4 Roles + Live WSS)" #FFFFFF
+  }
+}
+
+node "Sensors Hardware (Passive)" <<device>> #FEF3C7 {
+  artifact "PZEM-004T (RMS)" as PZ #FFFBEB
+  artifact "CT + Burden/Bias (2-5 kHz)" as CT #FFFBEB
+}
+
+node "Edge Node (ESP32)" <<device>> as Ed #FDE68A {
+  artifact "Firmware + Ring Buffer (Offline)" #FFFBEB
+}
+
+node "Local Factory Server (Linux + UPS — Air-Gapped)" <<device>> #F8FAFC {
+  node "Host Services" <<executionEnvironment>> #E2E8F0 {
+    artifact "Local NTP :123 (Time Sync)" as Ntp #FFFFFF
+    artifact "Internal Local CA (TLS Certs)" as Ca #FFFFFF
+  }
+
+  node "Docker Compose (voltx-net)" <<executionEnvironment>> #F1F5F9 {
+    node "nginx-proxy :443" <<container>> as Ng #CCFBF1 {
+      artifact "HTTPS/WSS Reverse Proxy" #F0FDFA
+    }
+
+    node "voltx-frontend :3000" <<container>> as Fe #E0F2FE {
+      artifact "React + Vite Build" #FFFFFF
+    }
+
+    rectangle "10 FastAPI Microservices" as App #FFFFFF {
+      rectangle "DB-Backed Services (9)" as DBs #EEF2FF {
+        node "user-service :8001" <<container>> #E0E7FF
+        node "topology-service :8002" <<container>> #E0E7FF
+        node "telemetry-service :8003" <<container>> as Tel #E0E7FF
+        node "diagnostics-service :8005" <<container>> as Dg #E0E7FF
+        node "localization-service :8006" <<container>> as Lc #E0E7FF
+        node "control-service :8007\n(Digital LOTO Tracking)" <<container>> as Ct #E0E7FF
+        node "notification-service :8008" <<container>> as Nf #E0E7FF
+        node "operations-service :8009" <<container>> as Op #E0E7FF
+        node "admin-service :8010" <<container>> #E0E7FF
+      }
+      node "simulation-service :8004\n(Stateless / No DB)" <<container>> as Sm #F3E8FF
+    }
+
+    node "mosquitto :8883" <<container>> as Mq #FFE4E6 {
+      artifact "MQTTS (TLS + ACL, QoS 1)\nlive/{rms,waveform,features,windows,events}\nsim/{rms,waveform,features,windows,events}\nloto (retained) | dlq" #FFF1F2
+    }
+
+    node "local-alert-sink :8025" <<container>> as Al #FFEDD5 {
+      artifact "Offline Relay (Email/Webhook/HMI)" #FFF7ED
+    }
+
+    node "postgres:16 + TimescaleDB :5432" <<container>> as Pg #DCFCE7 {
+      database "9 Isolated Schemas\n(Per-Service Roles)" #F0FDF4
+    }
+  }
+
+  node "Docker Volumes" <<storage>> #FEF9C3 {
+    artifact "pg_data_vol" as Vp #FEFCE8
+    artifact "datasets_vol" as Vd #FEFCE8
+    artifact "models_vol" as Vm #FEFCE8
+    artifact "reports_vol" as Vr #FEFCE8
+  }
+}
+
+node "Off-Host Backup (LAN NAS / External Disk)" <<storage>> as Bk #E2E8F0 {
+  artifact "Scheduled Encrypted DB Backups" #FFFFFF
+}
+
+PZ -[#D97706]- Ed : UART
+CT -[#D97706]- Ed : ADC1
+Ed -[#64748B]-> Ntp : NTP :123 [LAN]
+Br -[#0284C7]-> Ng : HTTPS/WSS :443 [LAN]
+Ng -[#0284C7]-> Fe : Static UI (/)
+Ng -[#0D9488]-> App : /api/v1 & /ws
+Ed -[#E11D48]-> Mq : MQTTS :8883 (live/rms,waveform)
+Sm -[#E11D48]-> Mq : MQTTS (sim/rms,waveform)
+Tel <-[#E11D48]-> Mq : sub +/rms,waveform\npub +/features,windows,dlq
+Dg <-[#E11D48]-> Mq : sub +/features, +/waveform, loto\npub +/events (provenance)
+Lc <-[#E11D48]-> Mq : sub +/windows,events
+Ct <-[#E11D48]-> Mq : sub live/events (trips)\npub loto (retained)
+Mq -[#E11D48]-> Nf : live/events -> relay\nsim/events -> UI only
+Ct -[#0D9488]-> Nf : REST raiseAlert() (LOTO/3-strike)
+Nf -[#EA580C]-> Al : Alert (3x Retry -> Failed Log)
+DBs -[#16A34A]-> Pg : TCP/SQL :5432
+Pg -[#CA8A04]-> Vp
+Pg -[#64748B]-> Bk : Automated Daily Dump
+Sm -[#CA8A04]-> Vd
+Dg -[#CA8A04]-> Vd
+Dg -[#CA8A04]-> Vm
+Lc -[#CA8A04]-> Vm
+Op -[#CA8A04]-> Vr
+
+legend bottom left
+|<#E0F2FE> Client/UI |<#FDE68A> Edge/Sensors |<#CCFBF1> Nginx |<#E0E7FF> 9 Services |<#F3E8FF> Simulation |
+|<#FFE4E6> MQTTS |<#FFEDD5> Alert Sink |<#DCFCE7> PostgreSQL |<#FEF9C3> Volumes |<#E2E8F0> Host/Backup |
+**Safety:** Passive monitoring only (physical LOTO stays hardwired). **PKI:** Internal Local CA trusted by ESP32 & LAN clients.
+**Isolation:** live/+ vs sim/+ topics + provenance tag end-to-end; QoS 1 consumers are idempotent (dedup by seq/eventId).
+endlegend
+@enduml
