@@ -1,0 +1,47 @@
+@startuml
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+hide footbox
+autonumber
+title UC-10 Manage Fault Localization (Scenario 10)
+actor "Operator Sherif" as Sherif
+actor "Eng Khaled" as Khaled
+participant ":DiagnosticsService" as DiagnosticsService <<service>>
+participant ":LocalizationService" as LocalizationService
+participant ":VirtualSensingService" as VirtualSensingService
+participant ":TopologyClient" as TopologyClient
+participant ":DAGFaultCorrelator" as DAGFaultCorrelator
+participant ":WebSocketPublisher" as WebSocketPublisher
+participant ":LocalizationRouter" as LocalizationRouter <<controller>>
+
+== Step 1-2 : 02:15 PM Correlate ==
+DiagnosticsService -> LocalizationService : onFaultEvent(ANOM-7741)
+LocalizationService -> LocalizationService : localizeFault(event)
+LocalizationService -> VirtualSensingService : rankTopThree()
+VirtualSensingService --> LocalizationService : M-01 0.81, VIB-03 0.12, ELV 0.04
+LocalizationService -> TopologyClient : getGridTopology(areaId)
+TopologyClient --> LocalizationService : topology DAG
+LocalizationService -> TopologyClient : getBreakerStates(areaId)
+TopologyClient --> LocalizationService : breaker states
+LocalizationService -> DAGFaultCorrelator : correlate(suspects, topology, breakers)
+alt CB-01 Active
+  DAGFaultCorrelator --> LocalizationService : M-01, CB-01 (40A), GEN-01->MDB-01->F-01->CB-01->M-01, 21.3%
+else CB-01 Locked by Maintenance
+  DAGFaultCorrelator --> LocalizationService : M-01 excluded, CB-02 -> VIB-03
+end
+
+== Step 3-4 : Push Live ==
+LocalizationService -> WebSocketPublisher : publish(result) [IVirtualLocalization]
+WebSocketPublisher --> Sherif : branch highlighted red (320 ms)
+WebSocketPublisher --> Khaled : branch highlighted red (320 ms)
+
+== Step 5-6 : Inspect Branch ==
+Khaled -> LocalizationRouter : openBranchInspection(CB-01 / M-01)
+LocalizationRouter -> LocalizationService : getBranchInspection(nodeId)
+LocalizationService --> LocalizationRouter : 40A, impedance 0.18, load 21.3%, fault class, LOTO link
+LocalizationRouter --> Khaled : Branch Fault Inspection drawer + LOTO button
+
+legend left
+LocalizationService reaches ranking through ISuspectProvider and topology through IGridTopology.
+endlegend
+@enduml

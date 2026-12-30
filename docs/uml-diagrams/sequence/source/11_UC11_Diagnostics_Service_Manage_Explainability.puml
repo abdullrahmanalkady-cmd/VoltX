@@ -1,0 +1,57 @@
+@startuml
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+hide footbox
+autonumber
+title UC-11 Manage Explainability (Scenario 11)
+actor "Eng Khaled" as Khaled
+actor "Evaluator Karim" as Karim
+participant ":DiagnosticsRouter" as DiagnosticsRouter <<controller>>
+participant ":ExplainabilityService" as ExplainabilityService
+participant ":EventRepository" as EventRepository <<repository>>
+participant ":SHAPExplainer" as SHAPExplainer
+participant ":BenchmarkService" as BenchmarkService
+participant ":ThresholdDetector" as ThresholdDetector
+participant ":IsolationForestModel" as IsolationForestModel
+participant ":RandomForestModel" as RandomForestModel
+participant ":CNN1DModel" as CNN1DModel
+participant ":LSTMGRUModel" as LSTMGRUModel
+participant ":CSVReportExporter" as CSVReportExporter
+
+== Step 1-2 : 02:16 PM Explain Alert ==
+Khaled -> DiagnosticsRouter : expandAlert(ANOM-7741)
+DiagnosticsRouter -> ExplainabilityService : explainFaultEvent(ANOM-7741)
+ExplainabilityService -> EventRepository : find(ANOM-7741)
+EventRepository --> ExplainabilityService : event
+ExplainabilityService -> SHAPExplainer : explain(event)
+SHAPExplainer --> ExplainabilityService : sideband +0.44, 5th harmonic +0.29, THD +0.18
+ExplainabilityService --> DiagnosticsRouter : plain-language text + importance chart
+DiagnosticsRouter --> Khaled : explanation
+
+== Step 3-4 : 04:00 PM Benchmarking ==
+Karim -> DiagnosticsRouter : openBenchmark(TEST-SEED42)
+DiagnosticsRouter -> BenchmarkService : benchmarkModels(TEST-SEED42)
+BenchmarkService -> ThresholdDetector : predict(split)
+BenchmarkService -> IsolationForestModel : predict(split)
+BenchmarkService -> RandomForestModel : predict(split)
+BenchmarkService -> CNN1DModel : predict(split)
+BenchmarkService -> LSTMGRUModel : predict(split)
+BenchmarkService --> DiagnosticsRouter : Precision, Recall, F1, macro-F1, Confusion Matrices
+DiagnosticsRouter --> Karim : side-by-side comparison
+opt request merges Live Hardware + Synthetic into one metric
+  BenchmarkService --> DiagnosticsRouter : merge blocked
+  DiagnosticsRouter --> Karim : separate provenance-tagged tables
+end
+
+== Step 5-6 : Export ==
+Karim -> DiagnosticsRouter : exportCSV(reportId)
+DiagnosticsRouter -> BenchmarkService : exportMetrics(reportId)
+BenchmarkService -> CSVReportExporter : exportCSV(report)
+CSVReportExporter --> BenchmarkService : CSV with provenance badge on every row
+BenchmarkService --> DiagnosticsRouter : file
+DiagnosticsRouter --> Karim : download CSV
+
+legend left
+Explainability and benchmarking are separate interfaces and services (ISP, SRP).
+endlegend
+@enduml

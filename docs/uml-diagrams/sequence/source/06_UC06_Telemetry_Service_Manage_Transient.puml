@@ -1,0 +1,51 @@
+@startuml
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+hide footbox
+autonumber
+title UC-06 Manage Transient (Scenario 6)
+actor "Eng Khaled" as Khaled
+participant ":TelemetryService" as TelemetryService
+participant ":TelemetryRouter" as TelemetryRouter <<controller>>
+participant ":TransientService" as TransientService
+participant ":SciPySignalProcessor" as SciPySignalProcessor
+participant ":SignatureRepository" as SignatureRepository <<repository>>
+participant ":DiagnosticsClient" as DiagnosticsClient
+participant ":DiagnosticsRouter" as DiagnosticsRouter <<service>>
+
+== Step 1-2 : 11:20 AM Window Arrives ==
+TelemetryService -> TransientService : analyzeWindow(WIN-112045)
+TransientService -> SciPySignalProcessor : computeFFT(window)
+SciPySignalProcessor --> TransientService : 42.1 A, harmonics 3-15, THD 14.8%, crest 1.62, sag 6.2 V
+TransientService -> SciPySignalProcessor : computeSTFT(window)
+SciPySignalProcessor --> TransientService : spectrogram (total 34 ms)
+TransientService -> SignatureRepository : save(windowId, signature, spectrogram)
+
+== Step 3-4 : Open Spectrum Panel ==
+Khaled -> TelemetryRouter : openSpectrum(WIN-112045)
+TelemetryRouter -> TransientService : getSpectrum(WIN-112045)
+TransientService -> SignatureRepository : find(WIN-112045)
+SignatureRepository --> TransientService : spectrum view
+TransientService --> TelemetryRouter : spectrum, spectrogram, ramp symmetry
+alt symmetry = 0.94
+  TelemetryRouter --> Khaled : normal smooth VFD ramp
+else symmetry = 0.58
+  TelemetryRouter --> Khaled : abnormal VFD ramp flag (within 3.2 s)
+end
+
+== Step 5-6 : Forward Signature ==
+TransientService -> DiagnosticsClient : forward(VEC-112045)
+DiagnosticsClient -> DiagnosticsRouter : submitFeatures(VEC-112045)
+
+== Alternative : Edge Pre-Processing Mode ==
+opt enabled during steady state
+  note over TelemetryService, DiagnosticsRouter
+    Edge sends summary features only (raw windows kept for transients):
+    76.4% less MQTT message volume
+  end note
+end
+
+legend left
+Signal processing is behind ISignalProcessor; forwarding is behind IFeatureForwarder.
+endlegend
+@enduml
