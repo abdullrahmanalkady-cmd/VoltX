@@ -1,0 +1,45 @@
+@startchen
+title VoltX - Operations Service Conceptual ERD
+
+entity ShiftHandoverReport {
+  report_id <<key>>
+  shift_start
+  shift_end
+  suspected_faults
+  peak_kva
+  trip_reset_count
+  generator_idle_min
+  active_locks
+  created_at
+}
+
+entity RootCauseRecord {
+  record_id <<key>>
+  alert_ref
+  ai_prediction
+  verified_cause
+  engineer_ref
+  logged_at
+}
+
+entity SpareConsumption {
+  consumption_id <<key>>
+  alert_ref
+  item
+  quantity
+  kind
+  logged_at
+}
+
+relationship SUMMARIZES_CAUSES {
+}
+
+relationship SUMMARIZES_SPARES {
+}
+
+ShiftHandoverReport -1- SUMMARIZES_CAUSES
+SUMMARIZES_CAUSES -N- RootCauseRecord
+
+ShiftHandoverReport -1- SUMMARIZES_SPARES
+SUMMARIZES_SPARES -N- SpareConsumption
+@endchen

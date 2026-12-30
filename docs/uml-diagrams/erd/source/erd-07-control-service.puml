@@ -1,0 +1,53 @@
+@startchen
+title VoltX - Control Service Conceptual ERD
+
+entity BreakerState {
+  breaker_id <<key>>
+  status
+  active_session_id
+  locked_by_ref
+  updated_at
+}
+
+entity KeyConfirmation <<weak>> {
+  confirmation_id <<key>>
+  loto_session_id
+  role
+  user_ref
+  confirmed_at
+}
+
+entity LOTOAuditEntry <<weak>> {
+  audit_id <<key>>
+  user_ref
+  from_state
+  to_state
+  reason
+  timestamp
+}
+
+entity TripRecord {
+  branch_id <<key>>
+  consecutive_trips
+  last_trip_at
+  inspection_logged
+}
+
+relationship REQUIRES_KEY <<identifying>> {
+}
+
+relationship LOGS_TRANSITION <<identifying>> {
+}
+
+relationship TRIGGERS_LOCKOUT {
+}
+
+BreakerState -1- REQUIRES_KEY
+REQUIRES_KEY =N= KeyConfirmation
+
+BreakerState -1- LOGS_TRANSITION
+LOGS_TRANSITION =N= LOTOAuditEntry
+
+TripRecord -1- TRIGGERS_LOCKOUT
+TRIGGERS_LOCKOUT -1- BreakerState
+@endchen

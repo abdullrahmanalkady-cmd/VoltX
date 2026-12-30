@@ -1,0 +1,45 @@
+@startchen
+title VoltX - Notification Service Conceptual ERD
+
+entity Alert {
+  alert_id <<key>>
+  event_ref
+  machine_ref
+  branch_path
+  fault_class
+  severity
+  status
+  provenance
+  message
+  created_at
+  resolved_by_ref
+  resolved_at
+}
+
+entity DeliveryLog <<weak>> {
+  delivery_id <<key>>
+  channel
+  recipient
+  status
+  attempts
+  attempted_at
+  sent_at
+}
+
+entity NormalWindowCounter <<weak>> {
+  consecutive_normal
+  target_n
+}
+
+relationship HAS_DELIVERY <<identifying>> {
+}
+
+relationship TRACKS_RECOVERY <<identifying>> {
+}
+
+Alert -1- HAS_DELIVERY
+HAS_DELIVERY =N= DeliveryLog
+
+Alert -1- TRACKS_RECOVERY
+TRACKS_RECOVERY =1= NormalWindowCounter
+@endchen

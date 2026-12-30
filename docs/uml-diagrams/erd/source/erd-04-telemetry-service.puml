@@ -1,0 +1,72 @@
+@startchen
+title VoltX - Telemetry Service Conceptual ERD
+
+entity EdgeNodeHealth {
+  node_id <<key>>
+  status
+  last_seen
+}
+
+entity TelemetryWindow {
+  window_id <<key>>
+  provenance
+  started_at
+}
+
+entity RmsFrame <<weak>> {
+  frame_id <<key>>
+  seq
+  timestamp
+  provenance
+  voltage
+  current
+  power_w
+  energy_kwh
+  frequency_hz
+  power_factor
+  branch_locked
+}
+
+entity WaveformWindow {
+  waveform_id <<key>>
+  captured_at
+  provenance
+  sample_rate_hz
+  samples <<multi>>
+}
+
+entity HarmonicSignature <<weak>> {
+  fundamental_a
+  harmonics <<multi>>
+  thd_percent
+  crest_factor
+  sag_volts
+  sag_percent
+  ramp_symmetry
+  spectrogram <<multi>>
+}
+
+relationship PRODUCES_WINDOW {
+}
+
+relationship HAS_FRAME <<identifying>> {
+}
+
+relationship CAPTURES_WAVEFORM {
+}
+
+relationship HAS_SIGNATURE <<identifying>> {
+}
+
+EdgeNodeHealth -1- PRODUCES_WINDOW
+PRODUCES_WINDOW =N= TelemetryWindow
+
+TelemetryWindow =1= HAS_FRAME
+HAS_FRAME =N= RmsFrame
+
+TelemetryWindow -1- CAPTURES_WAVEFORM
+CAPTURES_WAVEFORM -N- WaveformWindow
+
+WaveformWindow -1- HAS_SIGNATURE
+HAS_SIGNATURE =1= HarmonicSignature
+@endchen

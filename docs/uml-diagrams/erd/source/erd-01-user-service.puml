@@ -1,0 +1,26 @@
+@startchen
+title VoltX - User Service Conceptual ERD
+
+entity UserAccount {
+  user_id <<key>>
+  username
+  email
+  password_hash
+  role
+  status
+  created_at
+}
+
+entity RevokedToken <<weak>> {
+  token_id <<key>>
+  purpose
+  expires_at
+  revoked_at
+}
+
+relationship REVOKES <<identifying>> {
+}
+
+UserAccount -1- REVOKES
+REVOKES =N= RevokedToken
+@endchen
