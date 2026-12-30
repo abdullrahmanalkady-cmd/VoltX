@@ -30,4 +30,4 @@ The 5 L3 class diagrams, drawn with SOLID principles and design patterns.
 
 The interfaces between services, such as `ISystemAdmin`, `IStateControl`, `INotification`, `IShiftHandover` and `ISyntheticSimulation`, keep the same names as in the L1 and L2 diagrams. Only the classes inside each service changed.
 
-The matching sequence diagrams are in `../sequence-solid/`.
+The matching sequence diagrams are in `../sequence/`.
