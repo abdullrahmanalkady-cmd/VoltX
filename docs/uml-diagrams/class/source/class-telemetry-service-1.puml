@@ -1,0 +1,208 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Telemetry Service (1/2): Ingestion, Health and Live Monitoring
+
+class MQTTConsumer <<adapter>> {
+  - ingestion: ITelemetryIngestion
+  - health: IEdgeHealthMonitor
+  - loto: ILotoStateListener
+  + onConnect(nodeId: UUID): void
+  + onMessage(topic: String, payload: String): void
+  + onConnectionLost(nodeId: UUID): void
+}
+interface ITelemetryIngestion {
+  + ingestRmsFrame(payload: String): void
+  + ingestWaveformWindow(payload: String): void
+  + ingestBufferedFrames(payloads: List<String>): IngestReport
+}
+interface IEdgeHealthMonitor {
+  + markOnline(nodeId: UUID): void
+  + markOffline(nodeId: UUID): void
+  + getHealth(nodeId: UUID): NodeHealth
+}
+interface ILotoStateListener {
+  + onLotoState(state: BreakerState): void
+}
+class TelemetryRouter <<controller>> {
+  - monitoring: ITelemetryMonitoring
+  + getLiveReadings(nodeId: UUID, provenance: String): LiveView
+  + getHealth(nodeId: UUID): NodeHealth
+}
+interface ITelemetryMonitoring {
+  + getLiveReadings(nodeId: UUID, provenance: String): LiveView
+  + getHealth(nodeId: UUID): NodeHealth
+}
+class TelemetryService <<service>> {
+  - validator: IPayloadValidator
+  - windows: IWindowBuilder
+  - store: ITelemetryStore
+  - deadLetters: IDeadLetterSink
+  - publisher: ITelemetryPublisher
+  - transients: ITransientAnalysis
+  - health: IEdgeHealthMonitor
+  - config: IActiveConfig
+  - stateControl: IStateControl
+  + ingestRmsFrame(payload: String): void
+  + ingestWaveformWindow(payload: String): void
+  + ingestBufferedFrames(payloads: List<String>): IngestReport
+  + getLiveReadings(nodeId: UUID, provenance: String): LiveView
+  + getHealth(nodeId: UUID): NodeHealth
+}
+interface IPayloadValidator {
+  + validate(payload: String): Boolean
+}
+interface IWindowBuilder {
+  + setWindowLength(length: Integer): void
+  + appendFrame(frame: RmsFrame): void
+  + buildWindow(): TelemetryWindow
+  + hasGaps(): Boolean
+}
+interface IDeadLetterSink {
+  + route(payload: String, reason: String): void
+}
+interface ITelemetryPublisher {
+  + publishReadings(window: TelemetryWindow): void
+  + publishHealth(nodeId: UUID, status: NodeStatus): void
+}
+interface ITelemetryStore {
+  + saveFrame(frame: RmsFrame): void
+  + saveWindow(window: TelemetryWindow): void
+  + saveWaveform(window: WaveformWindow): void
+  + findLatestFrames(nodeId: UUID, provenance: String): List<RmsFrame>
+}
+interface IActiveConfig {
+  + getActiveConfig(): SystemConfig
+}
+interface IStateControl {
+  + listLocked(): List<BreakerState>
+}
+interface ITransientAnalysis {
+  + analyzeWindow(window: WaveformWindow): HarmonicSignature
+  + getSpectrum(windowId: UUID): SpectrumView
+  + checkSag(window: TelemetryWindow): Decimal
+}
+class SchemaValidator <<service>> {
+  + validate(payload: String): Boolean
+}
+class WindowBuilder <<service>> {
+  - windowLength: Integer
+  + setWindowLength(length: Integer): void
+  + appendFrame(frame: RmsFrame): void
+  + buildWindow(): TelemetryWindow
+  + hasGaps(): Boolean
+}
+class DeadLetterRouter <<adapter>> {
+  - topic: String = "dlq"
+  + route(payload: String, reason: String): void
+}
+interface IMQTTBroker {
+  + publish(topic: String, payload: String): void
+}
+class MosquittoClient <<adapter>> {
+  + publish(topic: String, payload: String): void
+}
+class WebSocketPublisher <<adapter>> {
+  + publishReadings(window: TelemetryWindow): void
+  + publishHealth(nodeId: UUID, status: NodeStatus): void
+}
+class TelemetryRepository <<repository>> {
+  + saveFrame(frame: RmsFrame): void
+  + saveWindow(window: TelemetryWindow): void
+  + saveWaveform(window: WaveformWindow): void
+  + findLatestFrames(nodeId: UUID, provenance: String): List<RmsFrame>
+}
+class EdgeHealthMonitor <<service>> {
+  - publisher: ITelemetryPublisher
+  - store: IEdgeHealthStore
+  + markOnline(nodeId: UUID): void
+  + markOffline(nodeId: UUID): void
+  + getHealth(nodeId: UUID): NodeHealth
+}
+interface IEdgeHealthStore {
+  + saveHealth(nodeId: UUID, status: NodeStatus, lastSeen: Timestamp): void
+  + findHealth(nodeId: UUID): NodeHealth
+}
+class EdgeHealthRepository <<repository>> {
+  + saveHealth(nodeId: UUID, status: NodeStatus, lastSeen: Timestamp): void
+  + findHealth(nodeId: UUID): NodeHealth
+}
+class AdminConfigClient <<adapter>> {
+  + getActiveConfig(): SystemConfig
+}
+class LotoStateCache <<service>> {
+  - states: Map<UUID, BreakerState>
+  + listLocked(): List<BreakerState>
+  + onLotoState(state: BreakerState): void
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class TelemetryWindow <<entity>> {
+  - windowId: UUID
+  - nodeId: UUID
+  - provenance: String
+  - startedAt: Timestamp
+  - frames: List<RmsFrame>
+}
+class RmsFrame <<entity>> {
+  - frameId: UUID
+  - nodeId: UUID
+  - provenance: String
+  - timestamp: Timestamp
+  - voltage: Decimal
+  - current: Decimal
+  - branchLocked: Boolean
+}
+class BreakerState <<value object>> {
+  + breakerId: UUID
+  + state: String
+  + updatedAt: Timestamp
+}
+
+MQTTConsumer --> ITelemetryIngestion
+MQTTConsumer --> IEdgeHealthMonitor
+MQTTConsumer --> ILotoStateListener
+TelemetryRouter --> ITelemetryMonitoring
+TelemetryService ..|> ITelemetryIngestion
+TelemetryService ..|> ITelemetryMonitoring
+TelemetryService --> IPayloadValidator
+TelemetryService --> IWindowBuilder
+TelemetryService --> IDeadLetterSink
+TelemetryService --> ITelemetryPublisher
+TelemetryService --> ITelemetryStore
+TelemetryService --> IEdgeHealthMonitor
+TelemetryService --> IActiveConfig
+TelemetryService --> IStateControl
+TelemetryService --> ITransientAnalysis
+SchemaValidator ..|> IPayloadValidator
+WindowBuilder ..|> IWindowBuilder
+DeadLetterRouter ..|> IDeadLetterSink
+DeadLetterRouter --> IMQTTBroker
+MosquittoClient ..|> IMQTTBroker
+WebSocketPublisher ..|> ITelemetryPublisher
+TelemetryRepository ..|> ITelemetryStore
+EdgeHealthMonitor ..|> IEdgeHealthMonitor
+EdgeHealthMonitor --> ITelemetryPublisher
+EdgeHealthMonitor --> IEdgeHealthStore
+EdgeHealthRepository ..|> IEdgeHealthStore
+AdminConfigClient ..|> IActiveConfig
+LotoStateCache ..|> IStateControl
+LotoStateCache ..|> ILotoStateListener
+TelemetryRepository --> IDatabase
+EdgeHealthRepository --> IDatabase
+WindowBuilder ..> TelemetryWindow : creates
+TelemetryWindow o-- "1..*" RmsFrame
+LotoStateCache ..> BreakerState : caches
+
+legend bottom left
+Subscribes to live/rms, sim/rms, +/waveform and the retained loto topic; bad payloads go to dlq. LOTO state is cached, with no REST call per frame.
+Facade: TelemetryService. Transient analysis is in part 2/2.
+endlegend
+@enduml

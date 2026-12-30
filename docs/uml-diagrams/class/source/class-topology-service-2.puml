@@ -1,0 +1,93 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Topology Service (2/2): Feeder Capacity and Load Queue
+
+class TopologyRouter <<controller>> {
+  - capacity: IFeederCapacity
+  + getFeederOverview(feederId: UUID): CapacitySummary
+  + registerLoad(machine: MachineNode, feederId: UUID): RegistrationResult
+  + updateFeederLimit(feederId: UUID, maxKVA: Decimal): CapacitySummary
+  + splitFeeder(feederId: UUID, capacities: List<Decimal>): SplitResult
+}
+interface IFeederCapacity {
+  + getFeederOverview(feederId: UUID): CapacitySummary
+  + registerLoad(machine: MachineNode, feederId: UUID): RegistrationResult
+  + updateFeederLimit(feederId: UUID, maxKVA: Decimal): CapacitySummary
+  + splitFeeder(feederId: UUID, capacities: List<Decimal>): SplitResult
+}
+class CapacityService <<service>> {
+  - store: IFeederStore
+  - queue: ILoadQueue
+  + getFeederOverview(feederId: UUID): CapacitySummary
+  + registerLoad(machine: MachineNode, feederId: UUID): RegistrationResult
+  + updateFeederLimit(feederId: UUID, maxKVA: Decimal): CapacitySummary
+  + splitFeeder(feederId: UUID, capacities: List<Decimal>): SplitResult
+}
+interface IFeederStore {
+  + findFeeder(feederId: UUID): Feeder
+  + saveFeeder(feeder: Feeder): void
+}
+interface ILoadQueue {
+  + enqueue(request: RegistrationRequest): Integer
+  + peek(feederId: UUID): RegistrationRequest
+  + dequeue(feederId: UUID): RegistrationRequest
+}
+class FIFOLoadQueue <<service>> {
+  - store: ILoadQueueStore
+  + enqueue(request: RegistrationRequest): Integer
+  + peek(feederId: UUID): RegistrationRequest
+  + dequeue(feederId: UUID): RegistrationRequest
+}
+interface ILoadQueueStore {
+  + saveRequest(request: RegistrationRequest): void
+  + deleteRequest(requestId: UUID): void
+  + findQueued(feederId: UUID): List<RegistrationRequest>
+}
+class FeederRepository <<repository>> {
+  + findFeeder(feederId: UUID): Feeder
+  + saveFeeder(feeder: Feeder): void
+  + saveRequest(request: RegistrationRequest): void
+  + deleteRequest(requestId: UUID): void
+  + findQueued(feederId: UUID): List<RegistrationRequest>
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class RegistrationRequest <<entity>> {
+  - requestId: UUID
+  - machineId: UUID
+  - feederId: UUID
+  - loadKVA: Decimal
+  - queuedAt: Timestamp
+}
+class Feeder <<entity>> {
+  - maxCapacityKVA: Decimal
+  - currentLoadKVA: Decimal
+  + canAccept(loadKVA: Decimal): Boolean
+  + utilizationPercent(): Decimal
+}
+
+TopologyRouter --> IFeederCapacity
+CapacityService ..|> IFeederCapacity
+CapacityService --> IFeederStore
+CapacityService --> ILoadQueue
+FIFOLoadQueue ..|> ILoadQueue
+FIFOLoadQueue --> ILoadQueueStore
+FeederRepository ..|> IFeederStore
+FeederRepository ..|> ILoadQueueStore
+FeederRepository --> IDatabase
+FIFOLoadQueue o-- "0..*" RegistrationRequest
+FeederRepository ..> Feeder : persists
+FeederRepository ..> RegistrationRequest : persists
+
+legend bottom left
+Repository and Dependency Injection. The queue is FIFO and persisted through ILoadQueueStore.
+endlegend
+@enduml

@@ -1,0 +1,92 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Localization Service (1/2): Virtual Sensing
+
+class MQTTEventConsumer <<adapter>> {
+  - sensing: IVirtualSensing
+  - faults: IFaultEventSubscriber
+  + onMessage(topic: String, payload: String): void
+}
+interface IVirtualSensing {
+  + disaggregate(window: TelemetryWindow): List<VirtualSensorEstimate>
+  + getEstimates(areaId: UUID, provenance: String): List<VirtualSensorEstimate>
+}
+class LocalizationRouter <<controller>> {
+  - sensing: IVirtualSensing
+  + getVirtualSensors(areaId: UUID, provenance: String): List<VirtualSensorEstimate>
+}
+class VirtualSensingService <<service>> {
+  - model: IVirtualSensorModel
+  - ranker: ISuspectRanker
+  - estimates: IEstimateStore
+  + disaggregate(window: TelemetryWindow): List<VirtualSensorEstimate>
+  + getEstimates(areaId: UUID, provenance: String): List<VirtualSensorEstimate>
+  + rankTopThree(areaId: UUID, provenance: String): List<SuspectCandidate>
+}
+interface ISuspectProvider {
+  + rankTopThree(areaId: UUID, provenance: String): List<SuspectCandidate>
+}
+interface IVirtualSensorModel {
+  + estimate(window: TelemetryWindow): List<VirtualSensorEstimate>
+}
+interface ISuspectRanker {
+  + rank(estimates: List<VirtualSensorEstimate>): List<SuspectCandidate>
+}
+interface IEstimateStore {
+  + save(estimates: List<VirtualSensorEstimate>): void
+  + find(areaId: UUID, provenance: String): List<VirtualSensorEstimate>
+}
+class CNNVirtualSensor <<adapter>> {
+  + estimate(window: TelemetryWindow): List<VirtualSensorEstimate>
+}
+class ConfidenceRanker <<service>> {
+  + rank(estimates: List<VirtualSensorEstimate>): List<SuspectCandidate>
+}
+class EstimateRepository <<repository>> {
+  + save(estimates: List<VirtualSensorEstimate>): void
+  + find(areaId: UUID, provenance: String): List<VirtualSensorEstimate>
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class VirtualSensorEstimate <<value object>> {
+  + areaId: UUID
+  + machineId: UUID
+  + provenance: String
+  + timestamp: Timestamp
+  + state: String
+  + powerKW: Decimal
+  + healthPercent: Decimal
+  + label: String = "Approximate Soft-Sensor Estimate"
+}
+class SuspectCandidate <<value object>> {
+  + machineId: UUID
+  + confidence: Decimal
+  + provenance: String
+}
+
+MQTTEventConsumer --> IVirtualSensing
+LocalizationRouter --> IVirtualSensing
+VirtualSensingService ..|> IVirtualSensing
+VirtualSensingService ..|> ISuspectProvider
+VirtualSensingService --> IVirtualSensorModel
+VirtualSensingService --> ISuspectRanker
+VirtualSensingService --> IEstimateStore
+CNNVirtualSensor ..|> IVirtualSensorModel
+ConfidenceRanker ..|> ISuspectRanker
+EstimateRepository ..|> IEstimateStore
+EstimateRepository --> IDatabase
+CNNVirtualSensor ..> VirtualSensorEstimate : creates
+ConfidenceRanker ..> SuspectCandidate : creates
+
+legend bottom left
+Subscribes to +/windows. Estimates keep provenance, so simulated runs never mix with live ones.
+endlegend
+@enduml

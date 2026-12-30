@@ -1,0 +1,136 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Localization Service (2/2): Fault Localization
+
+class MQTTEventConsumer <<adapter>>
+interface IFaultEventSubscriber {
+  + onFaultEvent(event: FaultEvent): void
+}
+class LocalizationRouter <<controller>> {
+  - localization: IVirtualLocalization
+  + getSuspects(branchId: UUID, provenance: String): List<Suspect>
+  + getActiveFaults(provenance: String): List<LocalizationResult>
+  + getLocalizationResult(eventId: UUID): LocalizationResult
+  + getBranchInspection(nodeId: UUID, provenance: String): BranchInspection
+}
+interface IVirtualLocalization {
+  + localizeFault(event: FaultEvent): LocalizationResult
+  + getSuspects(branchId: UUID, provenance: String): List<Suspect>
+  + getActiveFaults(provenance: String): List<LocalizationResult>
+  + getLocalizationResult(eventId: UUID): LocalizationResult
+  + getBranchInspection(nodeId: UUID, provenance: String): BranchInspection
+}
+class LocalizationService <<service>> {
+  - suspects: ISuspectProvider
+  - topology: IGridTopology
+  - stateControl: IStateControl
+  - correlator: IFaultCorrelator
+  - store: ILocalizationStore
+  - publisher: ILocalizationPublisher
+  + localizeFault(event: FaultEvent): LocalizationResult
+  + getSuspects(branchId: UUID, provenance: String): List<Suspect>
+  + getActiveFaults(provenance: String): List<LocalizationResult>
+  + getLocalizationResult(eventId: UUID): LocalizationResult
+  + getBranchInspection(nodeId: UUID, provenance: String): BranchInspection
+  + onFaultEvent(event: FaultEvent): void
+}
+interface ISuspectProvider {
+  + rankTopThree(areaId: UUID, provenance: String): List<SuspectCandidate>
+}
+interface IGridTopology {
+  + getGridTopology(areaId: UUID): TopologyGraph
+}
+interface IStateControl {
+  + listLocked(): List<BreakerState>
+}
+interface IFaultCorrelator {
+  + correlate(suspects: List<SuspectCandidate>, topology: TopologyGraph, locked: List<BreakerState>): LocalizationResult
+}
+interface ILocalizationStore {
+  + saveResult(result: LocalizationResult, suspects: List<Suspect>): void
+  + findResult(eventId: UUID): LocalizationResult
+  + findSuspects(branchId: UUID, provenance: String): List<Suspect>
+  + findActiveFaults(provenance: String): List<LocalizationResult>
+}
+interface ILocalizationPublisher {
+  + publish(result: LocalizationResult): void
+}
+class VirtualSensingService <<service>>
+class TopologyClient <<adapter>> {
+  + getGridTopology(areaId: UUID): TopologyGraph
+}
+class ControlClient <<adapter>> {
+  + listLocked(): List<BreakerState>
+}
+class DAGFaultCorrelator <<service>> {
+  + correlate(suspects: List<SuspectCandidate>, topology: TopologyGraph, locked: List<BreakerState>): LocalizationResult
+}
+class LocalizationRepository <<repository>> {
+  + saveResult(result: LocalizationResult, suspects: List<Suspect>): void
+  + findResult(eventId: UUID): LocalizationResult
+  + findSuspects(branchId: UUID, provenance: String): List<Suspect>
+  + findActiveFaults(provenance: String): List<LocalizationResult>
+}
+interface IDatabase
+class WebSocketPublisher <<adapter>> {
+  + publish(result: LocalizationResult): void
+}
+class LocalizationResult <<entity>> {
+  - resultId: UUID
+  - eventId: UUID
+  - provenance: String
+  - nodeId: UUID
+  - breakerId: UUID
+  - path: String
+  - loadSharePercent: Decimal
+}
+class BranchInspection <<value object>> {
+  + breakerRatingA: Decimal
+  + impedance: Decimal
+  + loadSharePercent: Decimal
+  + faultClass: String
+  + lotoLink: String
+}
+class FaultEvent <<entity>>
+class Suspect <<entity>> {
+  - suspectId: UUID
+  - resultId: UUID
+  - branchId: UUID
+  - machineId: UUID
+  - confidence: Decimal
+  - provenance: String
+}
+
+MQTTEventConsumer --> IFaultEventSubscriber
+LocalizationRouter --> IVirtualLocalization
+LocalizationService ..|> IFaultEventSubscriber
+LocalizationService ..|> IVirtualLocalization
+LocalizationService --> ISuspectProvider
+LocalizationService --> IGridTopology
+LocalizationService --> IStateControl
+LocalizationService --> IFaultCorrelator
+LocalizationService --> ILocalizationStore
+LocalizationService --> ILocalizationPublisher
+VirtualSensingService ..|> ISuspectProvider
+TopologyClient ..|> IGridTopology
+ControlClient ..|> IStateControl
+DAGFaultCorrelator ..|> IFaultCorrelator
+LocalizationRepository ..|> ILocalizationStore
+LocalizationRepository --> IDatabase
+WebSocketPublisher ..|> ILocalizationPublisher
+DAGFaultCorrelator ..> LocalizationResult : creates
+LocalizationService ..> BranchInspection : creates
+LocalizationService ..> FaultEvent : receives
+LocalizationService ..> Suspect : creates
+
+legend bottom left
+Ranked SuspectCandidates become persisted Suspects after correlation, when resultId and branchId are known.
+Subscribes to +/events (Publish-Subscribe). Facade: LocalizationService. FaultEvent is the same entity as in Diagnostics.
+endlegend
+@enduml
