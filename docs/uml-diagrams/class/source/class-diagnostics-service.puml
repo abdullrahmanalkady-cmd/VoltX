@@ -1,0 +1,259 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 80
+hide empty members
+title VoltX - Diagnostics Service Class Diagram
+
+class DiagnosticsRouter <<controller>> {
+  - diagnosis: IEventDiagnosis
+  - faults: IFaultDiagnostics
+  - queries: IDiagnosticsQuery
+  - explain: IExplainability
+  - benchmarking: IModelBenchmarking
+  + submitFeatures(vector): void
+  + submitWaveform(window): void
+  + getAnomaly(eventId: UUID): AnomalyEvent
+  + listAnomalies(filter): List<AnomalyEvent>
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+  + getExplanation(eventId: UUID): ExplanationPayload
+  + getBenchmark(splitId: UUID): BenchmarkReport
+  + exportCSV(reportId: UUID): File
+}
+interface IEventDiagnosis {
+  + classifyEvent(vector): void
+  + analyzeWaveform(window): void
+}
+interface IFaultDiagnostics {
+  + getFaultEvent(eventId: UUID): AnomalyEvent
+}
+interface IExplainability {
+  + explainFaultEvent(eventId: UUID): ExplanationPayload
+}
+interface IModelBenchmarking {
+  + benchmarkModels(splitId: UUID): BenchmarkReport
+  + exportMetrics(reportId: UUID): File
+}
+class DiagnosticsService <<service>> {
+  - screeners: List<IClassificationModel>
+  - classifier: IClassificationModel
+  - waveformModel: IClassificationModel
+  - syncMonitor: IMotorSyncMonitor
+  - thermal: IThermalAdvisor
+  - idleMonitor: IIdleMonitor
+  - events: IEventStore
+  - config: IActiveConfig
+  - broker: IMQTTBroker
+  - notifier: INotification
+  + classifyEvent(vector): void
+  + analyzeWaveform(window): void
+  + getFaultEvent(eventId: UUID): AnomalyEvent
+  + listAnomalies(filter): List<AnomalyEvent>
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+class ExplainabilityService <<service>> {
+  - events: IEventStore
+  - explainer: IExplainer
+  + explainFaultEvent(eventId: UUID): ExplanationPayload
+}
+class BenchmarkService <<service>> {
+  - models: List<IClassificationModel>
+  - exporter: IReportExporter
+  - reports: IBenchmarkStore
+  + benchmarkModels(splitId: UUID): BenchmarkReport
+  + exportMetrics(reportId: UUID): File
+}
+interface IClassificationModel {
+  + predict(input): Classification
+}
+class ThresholdDetector <<strategy>> {
+  + predict(input): Classification
+}
+class IsolationForestModel <<strategy>> {
+  + predict(input): Classification
+}
+class RandomForestModel <<strategy>> {
+  + predict(input): Classification
+}
+class CNN1DModel <<strategy>> {
+  + predict(input): Classification
+}
+class LSTMGRUModel <<strategy>> {
+  + predict(input): Classification
+}
+interface IMotorSyncMonitor {
+  + detectDivergence(groupId: UUID, currents): SyncStatus
+  + getStatus(groupId: UUID): SyncStatus
+}
+interface IThermalAdvisor {
+  + assess(machineId: UUID, dutyHistory): Advisory
+  + getAdvisory(machineId: UUID): Advisory
+}
+interface IIdleMonitor {
+  + accumulate(reading): Integer
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+interface IExplainer {
+  + explain(event, features): ExplanationPayload
+}
+interface IEventStore {
+  + save(event, features): void
+  + find(eventId: UUID): AnomalyEvent
+  + findFeatures(eventId: UUID): FeatureVector
+  + list(filter): List<AnomalyEvent>
+}
+interface IReportExporter {
+  + exportCSV(report): File
+}
+interface INotification {
+  + raiseAlert(request): Alert
+}
+class MotorSyncMonitor <<service>> {
+  - threshold: Decimal = 0.12
+  + detectDivergence(groupId: UUID, currents): SyncStatus
+  + getStatus(groupId: UUID): SyncStatus
+}
+class ThermalAdvisor <<service>> {
+  + assess(machineId: UUID, dutyHistory): Advisory
+  + getAdvisory(machineId: UUID): Advisory
+}
+class IdleMonitor <<service>> {
+  - allowanceMinutes: Integer = 30
+  + accumulate(reading): Integer
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+class SHAPExplainer <<adapter>> {
+  + explain(event, features): ExplanationPayload
+}
+class EventRepository <<repository>> {
+  + save(event, features): void
+  + find(eventId: UUID): AnomalyEvent
+  + findFeatures(eventId: UUID): FeatureVector
+  + list(filter): List<AnomalyEvent>
+}
+class CSVReportExporter <<adapter>> {
+  + exportCSV(report): File
+}
+class NotificationClient <<adapter>> {
+  + raiseAlert(request): Alert
+}
+class AnomalyEvent <<entity>> {
+  + eventId: UUID
+  + assetId: UUID
+  + eventClass: String
+  + severity: Severity
+  + confidence: Decimal
+  + provenance: String
+  + modelName: String
+  + windowId: UUID
+  + detectedAt: Timestamp
+}
+class ExplanationPayload <<value object>> {
+  + summary: String
+  + contributions: Map<String, Decimal>
+}
+class BenchmarkReport <<entity>> {
+  + reportId: UUID
+  + splitId: String
+  + metrics: Map<String, Decimal>
+  + provenance: String
+}
+DiagnosticsRouter --> IEventDiagnosis
+DiagnosticsRouter --> IFaultDiagnostics
+DiagnosticsRouter --> IExplainability
+DiagnosticsRouter --> IModelBenchmarking
+DiagnosticsService ..|> IEventDiagnosis
+DiagnosticsService ..|> IFaultDiagnostics
+ExplainabilityService ..|> IExplainability
+BenchmarkService ..|> IModelBenchmarking
+DiagnosticsService o-- "1..*" IClassificationModel
+DiagnosticsService --> IMotorSyncMonitor
+DiagnosticsService --> IThermalAdvisor
+DiagnosticsService --> IIdleMonitor
+DiagnosticsService --> IEventStore
+DiagnosticsService --> INotification
+ExplainabilityService --> IEventStore
+ExplainabilityService --> IExplainer
+BenchmarkService o-- "1..*" IClassificationModel
+BenchmarkService --> IReportExporter
+ThresholdDetector ..|> IClassificationModel
+IsolationForestModel ..|> IClassificationModel
+RandomForestModel ..|> IClassificationModel
+CNN1DModel ..|> IClassificationModel
+LSTMGRUModel ..|> IClassificationModel
+MotorSyncMonitor ..|> IMotorSyncMonitor
+ThermalAdvisor ..|> IThermalAdvisor
+IdleMonitor ..|> IIdleMonitor
+SHAPExplainer ..|> IExplainer
+EventRepository ..|> IEventStore
+CSVReportExporter ..|> IReportExporter
+NotificationClient ..|> INotification
+EventRepository ..> AnomalyEvent : persists
+SHAPExplainer ..> ExplanationPayload : creates
+BenchmarkService ..> BenchmarkReport : creates
+interface IDiagnosticsQuery {
+  + listAnomalies(filter): List<AnomalyEvent>
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+DiagnosticsRouter --> IDiagnosticsQuery
+DiagnosticsService ..|> IDiagnosticsQuery
+class FeatureVector <<value object>> {
+  + windowId: UUID
+  + values: Map<String, Decimal>
+}
+class AlertRequest <<value object>> {
+  + sourceEventId: UUID
+  + faultClass: String
+  + confidence: Decimal
+}
+class MQTTConsumer <<adapter>> {
+  - diagnosis: IEventDiagnosis
+  + onMessage(topic, payload): void
+}
+MQTTConsumer --> IEventDiagnosis
+interface IMQTTBroker {
+  + publish(topic, payload): void
+}
+DiagnosticsService --> IMQTTBroker
+interface IActiveConfig {
+  + getActiveModel(): ModelType
+  + getActiveConfig(): SystemConfig
+}
+class AdminConfigClient <<adapter>> {
+  + getActiveModel(): ModelType
+  + getActiveConfig(): SystemConfig
+}
+AdminConfigClient ..|> IActiveConfig
+DiagnosticsService --> IActiveConfig
+interface IBenchmarkStore {
+  + saveReport(report): void
+  + findReport(reportId: UUID): BenchmarkReport
+}
+class BenchmarkRepository <<repository>> {
+  + saveReport(report): void
+  + findReport(reportId: UUID): BenchmarkReport
+}
+BenchmarkRepository ..|> IBenchmarkStore
+BenchmarkService --> IBenchmarkStore
+interface IDatabase {
+  + query(sql, params): List<Row>
+  + execute(sql, params): int
+}
+EventRepository --> IDatabase
+BenchmarkRepository --> IDatabase
+
+legend bottom left
+**Patterns:** Strategy (5 models), Publish-Subscribe (MQTT), Adapter, Repository.
+**Facade:** DiagnosticsService orchestrates models and monitors.
+**ISP:** diagnosis, fault lookup, queries, explainability and benchmarking are separate.
+**SRP/OCP/LSP/DIP:** one job per service; a new model is a new class.
+Severity is mapped by Notification Service.
+endlegend
+@enduml
