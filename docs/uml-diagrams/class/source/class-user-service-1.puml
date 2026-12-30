@@ -1,0 +1,113 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - User Service (1/2): Accounts and Roles
+
+class AuthRouter <<controller>> {
+  - accounts: IAccount
+  - roles: IRoleManagement
+  + register(details: RegistrationDetails): UserResponse
+  + login(email: String, password: String): Token
+  + updatePassword(userId: UUID, currentPassword: String, newPassword: String): void
+  + logout(token: String): void
+  + assignRole(userId: UUID, role: Role): UserResponse
+}
+interface IAccount {
+  + registerAccount(details: RegistrationDetails): UserAccount
+  + authenticate(email: String, password: String): Token
+  + updatePassword(userId: UUID, currentPassword: String, newPassword: String): void
+  + logout(token: String): void
+}
+interface IRoleManagement {
+  + assignRole(userId: UUID, role: Role): UserAccount
+}
+class UserService <<service>> {
+  - repository: IUserRepository
+  - hasher: IPasswordHasher
+  - tokens: ITokenIssuer
+  - blocklist: ITokenBlocklist
+  + registerAccount(details: RegistrationDetails): UserAccount
+  + authenticate(email: String, password: String): Token
+  + updatePassword(userId: UUID, currentPassword: String, newPassword: String): void
+  + logout(token: String): void
+  + assignRole(userId: UUID, role: Role): UserAccount
+}
+interface IUserRepository {
+  + findByEmail(email: String): UserAccount
+  + findById(userId: UUID): UserAccount
+  + create(account: UserAccount): UserAccount
+  + update(account: UserAccount): void
+}
+interface IPasswordHasher {
+  + hash(plainText: String): String
+  + verify(plainText: String, hash: String): Boolean
+}
+class UserRepository <<repository>> {
+  + findByEmail(email: String): UserAccount
+  + findById(userId: UUID): UserAccount
+  + create(account: UserAccount): UserAccount
+  + update(account: UserAccount): void
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class BcryptPasswordHasher <<adapter>> {
+  - workFactor: Integer
+  + hash(plainText: String): String
+  + verify(plainText: String, hash: String): Boolean
+}
+class UserAccount <<entity>> {
+  - userId: UUID
+  - username: String
+  - email: String
+  - passwordHash: String
+  - role: Role
+  - status: AccountStatus
+  - createdAt: Timestamp
+  + changePassword(hash: String): void
+  + getPasswordHash(): String
+}
+enum Role {
+  SystemAdministrator
+  PlantOperator
+  MaintenanceEngineer
+  ProjectEvaluator
+}
+enum AccountStatus {
+  PENDING_ROLE
+  ACTIVE
+  DISABLED
+}
+class UserResponse <<DTO>> {
+  + userId: UUID
+  + username: String
+  + email: String
+  + role: Role
+  + status: AccountStatus
+}
+
+AuthRouter --> IAccount
+AuthRouter --> IRoleManagement
+UserService ..|> IAccount
+UserService ..|> IRoleManagement
+UserService --> IUserRepository
+UserService --> IPasswordHasher
+UserRepository ..|> IUserRepository
+UserRepository --> IDatabase
+BcryptPasswordHasher ..|> IPasswordHasher
+UserRepository ..> UserAccount : persists
+UserAccount --> Role
+UserAccount --> AccountStatus
+AuthRouter ..> UserResponse : returns
+
+legend bottom left
+Repository, Adapter, Dependency Injection. Routers return UserResponse, so passwordHash never leaves the service.
+Token handling of logout is in part 2/2.
+endlegend
+@enduml

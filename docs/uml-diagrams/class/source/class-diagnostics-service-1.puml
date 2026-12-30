@@ -1,0 +1,203 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 90
+skinparam padding 4
+hide empty members
+title VoltX - Diagnostics Service (1/2): Event Diagnosis and Fault Queries
+
+class MQTTConsumer <<adapter>> {
+  - diagnosis: IEventDiagnosis
+  - loto: ILotoStateListener
+  + onMessage(topic: String, payload: String): void
+}
+interface IEventDiagnosis {
+  + classifyEvent(vector: FeatureVector): void
+  + analyzeWaveform(window: WaveformWindow): void
+}
+interface ILotoStateListener {
+  + onLotoState(state: BreakerState): void
+}
+class DiagnosticsRouter <<controller>> {
+  - faults: IFaultDiagnostics
+  - queries: IDiagnosticsQuery
+  + getAnomaly(eventId: UUID): FaultEvent
+  + listAnomalies(filter: FaultFilter): List<FaultEvent>
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+interface IFaultDiagnostics {
+  + getFaultEvent(eventId: UUID): FaultEvent
+  + listAnomalies(filter: FaultFilter): List<FaultEvent>
+}
+interface IDiagnosticsQuery {
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+class DiagnosticsService <<service>> {
+  - screeners: List<IClassificationModel>
+  - classifier: IClassificationModel
+  - waveformModel: IClassificationModel
+  - syncMonitor: IMotorSyncMonitor
+  - thermal: IThermalAdvisor
+  - idleMonitor: IIdleMonitor
+  - events: IEventStore
+  - config: IActiveConfig
+  - loto: IStateControl
+  - broker: IMQTTBroker
+  + classifyEvent(vector: FeatureVector): void
+  + analyzeWaveform(window: WaveformWindow): void
+  + getFaultEvent(eventId: UUID): FaultEvent
+  + listAnomalies(filter: FaultFilter): List<FaultEvent>
+  + getSyncStatus(groupId: UUID): SyncStatus
+  + getThermalAdvisory(machineId: UUID): Advisory
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+interface IClassificationModel {
+  + predict(input: ModelInput): Classification
+}
+interface IMotorSyncMonitor {
+  + detectDivergence(groupId: UUID, currents: List<Decimal>): SyncStatus
+  + getStatus(groupId: UUID): SyncStatus
+}
+interface IThermalAdvisor {
+  + assess(machineId: UUID, dutyHistory: List<DutyCycle>): Advisory
+  + getAdvisory(machineId: UUID): Advisory
+}
+interface IIdleMonitor {
+  + accumulate(reading: FeatureVector): Integer
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+interface IEventStore {
+  + save(event: FaultEvent, features: FeatureVector): void
+  + find(eventId: UUID): FaultEvent
+  + findFeatures(eventId: UUID): FeatureVector
+  + list(filter: FaultFilter): List<FaultEvent>
+}
+interface IActiveConfig {
+  + getActiveModel(): ModelType
+  + getActiveConfig(): SystemConfig
+}
+interface IStateControl {
+  + listLocked(): List<BreakerState>
+}
+interface IMQTTBroker {
+  + publish(topic: String, payload: String): void
+}
+class ThresholdDetector <<strategy>> {
+  + predict(input: ModelInput): Classification
+}
+class IsolationForestModel <<strategy>> {
+  + predict(input: ModelInput): Classification
+}
+class RandomForestModel <<strategy>> {
+  + predict(input: ModelInput): Classification
+}
+class CNN1DModel <<strategy>> {
+  + predict(input: ModelInput): Classification
+}
+class LSTMGRUModel <<strategy>> {
+  + predict(input: ModelInput): Classification
+}
+class MotorSyncMonitor <<service>> {
+  - threshold: Decimal = 0.12
+  + detectDivergence(groupId: UUID, currents: List<Decimal>): SyncStatus
+  + getStatus(groupId: UUID): SyncStatus
+}
+class ThermalAdvisor <<service>> {
+  + assess(machineId: UUID, dutyHistory: List<DutyCycle>): Advisory
+  + getAdvisory(machineId: UUID): Advisory
+}
+class IdleMonitor <<service>> {
+  - allowanceMinutes: Integer = 30
+  + accumulate(reading: FeatureVector): Integer
+  + getIdleMinutes(generatorId: UUID): Integer
+}
+class EventRepository <<repository>> {
+  + save(event: FaultEvent, features: FeatureVector): void
+  + find(eventId: UUID): FaultEvent
+  + findFeatures(eventId: UUID): FeatureVector
+  + list(filter: FaultFilter): List<FaultEvent>
+}
+interface IDatabase {
+  + query(sql: String, params: List<Object>): List<Row>
+  + execute(sql: String, params: List<Object>): int
+}
+class AdminConfigClient <<adapter>> {
+  + getActiveModel(): ModelType
+  + getActiveConfig(): SystemConfig
+}
+class LotoStateCache <<service>> {
+  - states: Map<UUID, BreakerState>
+  + listLocked(): List<BreakerState>
+  + onLotoState(state: BreakerState): void
+}
+class MosquittoClient <<adapter>> {
+  + publish(topic: String, payload: String): void
+}
+class FaultEvent <<entity>> {
+  - eventId: UUID
+  - assetId: UUID
+  - windowId: UUID
+  - eventClass: String
+  - severity: Severity
+  - confidence: Decimal
+  - provenance: String
+  - modelName: String
+  - detectedAt: Timestamp
+}
+class FeatureVector <<value object>> {
+  + windowId: UUID
+  + nodeId: UUID
+  + provenance: String
+  + timeFeatures: Map<String, Decimal>
+  + frequencyFeatures: Map<String, Decimal>
+}
+class BreakerState <<value object>> {
+  + breakerId: UUID
+  + state: String
+  + updatedAt: Timestamp
+}
+
+MQTTConsumer --> IEventDiagnosis
+MQTTConsumer --> ILotoStateListener
+DiagnosticsRouter --> IFaultDiagnostics
+DiagnosticsRouter --> IDiagnosticsQuery
+DiagnosticsService ..|> IEventDiagnosis
+DiagnosticsService ..|> IFaultDiagnostics
+DiagnosticsService ..|> IDiagnosticsQuery
+DiagnosticsService o-- "1..*" IClassificationModel
+DiagnosticsService --> IMotorSyncMonitor
+DiagnosticsService --> IThermalAdvisor
+DiagnosticsService --> IIdleMonitor
+DiagnosticsService --> IEventStore
+DiagnosticsService --> IActiveConfig
+DiagnosticsService --> IStateControl
+DiagnosticsService --> IMQTTBroker
+ThresholdDetector ..|> IClassificationModel
+IsolationForestModel ..|> IClassificationModel
+RandomForestModel ..|> IClassificationModel
+CNN1DModel ..|> IClassificationModel
+LSTMGRUModel ..|> IClassificationModel
+MotorSyncMonitor ..|> IMotorSyncMonitor
+ThermalAdvisor ..|> IThermalAdvisor
+IdleMonitor ..|> IIdleMonitor
+EventRepository ..|> IEventStore
+EventRepository --> IDatabase
+AdminConfigClient ..|> IActiveConfig
+LotoStateCache ..|> IStateControl
+LotoStateCache ..|> ILotoStateListener
+MosquittoClient ..|> IMQTTBroker
+EventRepository ..> FaultEvent : persists
+IEventDiagnosis ..> FeatureVector : accepts
+LotoStateCache ..> BreakerState : caches
+
+legend bottom left
+Subscribes to +/features, +/waveform and loto. Publishes FaultEvent to live/events or sim/events according to provenance.
+IFaultDiagnostics is for synchronous REST queries only. Strategy: 5 models. A locked branch is not flagged for zero current.
+endlegend
+@enduml
