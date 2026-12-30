@@ -1,0 +1,181 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 80
+hide empty members
+title VoltX - Topology Service Class Diagram
+
+class TopologyRouter <<controller>> {
+  - editor: ITopologyEditor
+  - capacity: IFeederCapacity
+  + loadReferenceTemplate(): TopologyGraph
+  + saveNodeRatings(nodeId, rating): void
+  + addMachine(machine, breakerId): void
+  + getFeederOverview(feederId): CapacitySummary
+  + registerLoad(machine, feederId): RegistrationResult
+  + updateFeederLimit(feederId, maxKVA): CapacitySummary
+  + splitFeeder(feederId, capacities): SplitResult
+}
+interface ITopologyEditor {
+  + loadReferenceTemplate(): TopologyGraph
+  + updateNodeRatings(nodeId, rating): void
+  + addMachine(machine, breakerId): void
+}
+interface IGridTopology {
+  + getGridTopology(areaId): TopologyGraph
+  + getBreakerStates(areaId): BreakerStateMap
+}
+interface IFeederCapacity {
+  + getFeederOverview(feederId): CapacitySummary
+  + registerLoad(machine, feederId): RegistrationResult
+  + updateFeederLimit(feederId, maxKVA): CapacitySummary
+  + splitFeeder(feederId, capacities): SplitResult
+}
+class TopologyService <<service>> {
+  - store: ITopologyStore
+  - templates: IPlantTemplateProvider
+  - validator: IGraphValidator
+  - publisher: ITopologyPublisher
+  + loadReferenceTemplate(): TopologyGraph
+  + updateNodeRatings(nodeId, rating): void
+  + addMachine(machine, breakerId): void
+  + getGridTopology(areaId): TopologyGraph
+  + getBreakerStates(areaId): BreakerStateMap
+}
+class CapacityService <<service>> {
+  - store: IFeederStore
+  - queue: ILoadQueue
+  + getFeederOverview(feederId): CapacitySummary
+  + registerLoad(machine, feederId): RegistrationResult
+  + updateFeederLimit(feederId, maxKVA): CapacitySummary
+  + splitFeeder(feederId, capacities): SplitResult
+}
+interface IGraphValidator {
+  + validate(graph): ValidationResult
+}
+class GraphValidator <<service>> {
+  - rules: List<IValidationRule>
+  + validate(graph): ValidationResult
+}
+interface IValidationRule {
+  + check(graph): ValidationResult
+}
+class AcyclicityRule <<strategy>> {
+  + check(graph): ValidationResult
+}
+class OrphanNodeRule <<strategy>> {
+  + check(graph): ValidationResult
+}
+class SingleParentRule <<strategy>> {
+  + check(graph): ValidationResult
+}
+class PositiveRatingRule <<strategy>> {
+  + check(graph): ValidationResult
+}
+interface ITopologyStore {
+  + saveGraph(graph): GraphVersion
+  + findGraph(areaId): TopologyGraph
+}
+interface IFeederStore {
+  + findFeeder(feederId): Feeder
+  + saveFeeder(feeder): void
+}
+interface IPlantTemplateProvider {
+  + loadReferencePlant(): TopologyGraph
+}
+interface ITopologyPublisher {
+  + publishGraph(graph): void
+}
+interface ILoadQueue {
+  + enqueue(request): Integer
+  + peek(feederId): RegistrationRequest
+  + dequeue(feederId): RegistrationRequest
+}
+class TopologyRepository <<repository>> {
+  + saveGraph(graph): GraphVersion
+  + findGraph(areaId): TopologyGraph
+  + findFeeder(feederId): Feeder
+  + saveFeeder(feeder): void
+}
+class ReferencePlantLoader <<adapter>> {
+  + loadReferencePlant(): TopologyGraph
+}
+class TopologyEventPublisher <<adapter>> {
+  + publishGraph(graph): void
+}
+class FIFOLoadQueue <<service>> {
+  - items: Queue<RegistrationRequest>
+  + enqueue(request): Integer
+  + peek(feederId): RegistrationRequest
+  + dequeue(feederId): RegistrationRequest
+}
+class TopologyGraph <<entity>> {
+  + graphId: UUID
+  + version: Integer
+  + addNode(node, parentId): void
+}
+abstract class TopologyNode <<entity>> {
+  + nodeId: UUID
+  + name: String
+  + status: NodeStatus
+}
+class Feeder <<entity>> {
+  + maxCapacityKVA: Decimal
+  + currentLoadKVA: Decimal
+  + canAccept(loadKVA): Boolean
+  + utilizationPercent(): Decimal
+}
+class Breaker <<entity>> {
+  + ratedCurrentA: Decimal
+  + state: BreakerState
+}
+class MachineNode <<entity>> {
+  + loadKVA: Decimal
+}
+class NodeElectricalRating <<value object>> {
+  + ratedPowerKW: Decimal
+  + nominalCurrentA: Decimal
+  + phaseCount: Integer
+  + impedanceWeight: Decimal
+}
+class RegistrationRequest <<value object>> {
+  + machineName: String
+  + feederName: String
+  + loadKVA: Decimal
+}
+TopologyRouter --> ITopologyEditor
+TopologyRouter --> IFeederCapacity
+TopologyService ..|> ITopologyEditor
+TopologyService ..|> IGridTopology
+CapacityService ..|> IFeederCapacity
+TopologyService --> ITopologyStore
+TopologyService --> IPlantTemplateProvider
+TopologyService --> ITopologyPublisher
+TopologyService --> IGraphValidator
+GraphValidator ..|> IGraphValidator
+CapacityService --> IFeederStore
+CapacityService --> ILoadQueue
+GraphValidator o-- "1..*" IValidationRule
+AcyclicityRule ..|> IValidationRule
+OrphanNodeRule ..|> IValidationRule
+SingleParentRule ..|> IValidationRule
+PositiveRatingRule ..|> IValidationRule
+TopologyRepository ..|> ITopologyStore
+TopologyRepository ..|> IFeederStore
+ReferencePlantLoader ..|> IPlantTemplateProvider
+TopologyEventPublisher ..|> ITopologyPublisher
+FIFOLoadQueue ..|> ILoadQueue
+FIFOLoadQueue o-- "0..*" RegistrationRequest
+TopologyGraph *-- "1..*" TopologyNode
+TopologyNode <|-- Feeder
+TopologyNode <|-- Breaker
+TopologyNode <|-- MachineNode
+MachineNode *-- NodeElectricalRating
+
+legend bottom left
+**Patterns:** Strategy (4 interchangeable validation rules), Repository, Adapter, FIFO Queue.
+**SRP:** graph editing, capacity and validation are separate. **OCP:** new rule = new class.
+**LSP:** all rules/nodes are substitutable. **ISP:** editor, query and capacity interfaces. **DIP:** ports injected.
+endlegend
+@enduml

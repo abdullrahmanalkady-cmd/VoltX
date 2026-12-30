@@ -1,0 +1,186 @@
+@startuml
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 80
+hide empty members
+title VoltX - Diagnostics Service Class Diagram
+
+class DiagnosticsRouter <<controller>> {
+  - diagnosis: IEventDiagnosis
+  - explain: IExplainability
+  - benchmarking: IModelBenchmarking
+  + submitFeatures(vector): void
+  + submitWaveform(window): void
+  + openAlert(eventId): AnomalyEvent
+  + expandAlert(eventId): ExplanationPayload
+  + openBenchmark(splitId): BenchmarkReport
+  + exportCSV(reportId): File
+}
+interface IEventDiagnosis {
+  + classifyEvent(vector): void
+  + analyzeWaveform(window): void
+}
+interface IFaultDiagnostics {
+  + getFaultEvent(eventId): AnomalyEvent
+  + subscribe(subscriber): void
+}
+interface IExplainability {
+  + explainFaultEvent(eventId): ExplanationPayload
+}
+interface IModelBenchmarking {
+  + benchmarkModels(splitId): BenchmarkReport
+  + exportMetrics(reportId): File
+}
+interface IFaultEventSubscriber {
+  + onFaultEvent(event): void
+}
+class DiagnosticsService <<service>> {
+  - screeners: List<IClassificationModel>
+  - classifier: IClassificationModel
+  - waveformModel: IClassificationModel
+  - syncMonitor: IMotorSyncMonitor
+  - thermal: IThermalAdvisor
+  - idleMonitor: IIdleMonitor
+  - events: IEventStore
+  - notifier: INotification
+  - subscribers: List<IFaultEventSubscriber>
+  + classifyEvent(vector): void
+  + analyzeWaveform(window): void
+  + getFaultEvent(eventId): AnomalyEvent
+  + subscribe(subscriber): void
+}
+class ExplainabilityService <<service>> {
+  - events: IEventStore
+  - explainer: IExplainer
+  + explainFaultEvent(eventId): ExplanationPayload
+}
+class BenchmarkService <<service>> {
+  - models: List<IClassificationModel>
+  - exporter: IReportExporter
+  + benchmarkModels(splitId): BenchmarkReport
+  + exportMetrics(reportId): File
+}
+interface IClassificationModel {
+  + predict(input): Classification
+}
+class ThresholdDetector <<strategy>> {
+  + predict(input): Classification
+}
+class IsolationForestModel <<strategy>> {
+  + predict(input): Classification
+}
+class RandomForestModel <<strategy>> {
+  + predict(input): Classification
+}
+class CNN1DModel <<strategy>> {
+  + predict(input): Classification
+}
+class LSTMGRUModel <<strategy>> {
+  + predict(input): Classification
+}
+interface IMotorSyncMonitor {
+  + detectDivergence(currents): SyncStatus
+}
+interface IThermalAdvisor {
+  + assess(dutyHistory): Advisory
+}
+interface IIdleMonitor {
+  + accumulate(reading): Integer
+}
+interface IExplainer {
+  + explain(event): ExplanationPayload
+}
+interface IEventStore {
+  + save(event): void
+  + find(eventId): AnomalyEvent
+}
+interface IReportExporter {
+  + exportCSV(report): File
+}
+interface INotification {
+  + publishAlert(event, severity): void
+}
+class MotorSyncMonitor <<service>> {
+  - threshold: Decimal = 0.12
+  + detectDivergence(currents): SyncStatus
+}
+class ThermalAdvisor <<service>> {
+  + assess(dutyHistory): Advisory
+}
+class IdleMonitor <<service>> {
+  - allowanceMinutes: Integer = 30
+  + accumulate(reading): Integer
+}
+class SHAPExplainer <<adapter>> {
+  + explain(event): ExplanationPayload
+}
+class EventRepository <<repository>> {
+  + save(event): void
+  + find(eventId): AnomalyEvent
+}
+class CSVReportExporter <<adapter>> {
+  + exportCSV(report): File
+}
+class NotificationClient <<adapter>> {
+  + publishAlert(event, severity): void
+}
+class AnomalyEvent <<entity>> {
+  + eventId: String
+  + assetId: String
+  + eventClass: String
+  + severity: Severity
+  + confidence: Decimal
+}
+class ExplanationPayload <<value object>> {
+  + summary: String
+  + contributions: Map<String, Decimal>
+}
+class BenchmarkReport <<entity>> {
+  + reportId: UUID
+  + splitId: String
+  + metrics: Map<String, Decimal>
+  + provenance: String
+}
+DiagnosticsRouter --> IEventDiagnosis
+DiagnosticsRouter --> IFaultDiagnostics
+DiagnosticsRouter --> IExplainability
+DiagnosticsRouter --> IModelBenchmarking
+DiagnosticsService ..|> IEventDiagnosis
+DiagnosticsService ..|> IFaultDiagnostics
+ExplainabilityService ..|> IExplainability
+BenchmarkService ..|> IModelBenchmarking
+DiagnosticsService o-- "1..*" IClassificationModel
+DiagnosticsService --> IMotorSyncMonitor
+DiagnosticsService --> IThermalAdvisor
+DiagnosticsService --> IIdleMonitor
+DiagnosticsService --> IEventStore
+DiagnosticsService --> INotification
+DiagnosticsService o-- "0..*" IFaultEventSubscriber
+ExplainabilityService --> IEventStore
+ExplainabilityService --> IExplainer
+BenchmarkService o-- "1..*" IClassificationModel
+BenchmarkService --> IReportExporter
+ThresholdDetector ..|> IClassificationModel
+IsolationForestModel ..|> IClassificationModel
+RandomForestModel ..|> IClassificationModel
+CNN1DModel ..|> IClassificationModel
+LSTMGRUModel ..|> IClassificationModel
+MotorSyncMonitor ..|> IMotorSyncMonitor
+ThermalAdvisor ..|> IThermalAdvisor
+IdleMonitor ..|> IIdleMonitor
+SHAPExplainer ..|> IExplainer
+EventRepository ..|> IEventStore
+CSVReportExporter ..|> IReportExporter
+NotificationClient ..|> INotification
+EventRepository ..> AnomalyEvent : persists
+SHAPExplainer ..> ExplanationPayload : creates
+BenchmarkService ..> BenchmarkReport : creates
+
+legend bottom left
+**Patterns:** Strategy (5 interchangeable models), Observer (fault subscribers), Adapter, Repository.
+**Facade:** DiagnosticsService orchestrates models and monitors.
+**ISP:** diagnosis, fault query, explainability and benchmarking are 4 separate interfaces.
+**SRP/OCP/LSP/DIP:** one job per service; a new model is a new class.
+endlegend
+@enduml
