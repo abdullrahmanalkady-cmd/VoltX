@@ -1,0 +1,84 @@
+@startchen
+title VoltX - Topology Service Conceptual ERD
+
+entity TopologyGraph {
+  graph_id <<key>>
+  area_id
+  version
+  created_at
+}
+
+entity TopologyNode {
+  node_id <<key>>
+  name
+  status
+  ElectricalRating {
+    rated_power_kw
+    nominal_current_a
+    phase_count
+    impedance_weight
+  }
+}
+
+entity Transformer {
+  rated_kva
+}
+
+entity Busbar {
+  rated_current_a
+}
+
+entity Feeder {
+  max_capacity_kva
+  current_load_kva
+  utilization_percent <<derived>>
+}
+
+entity Breaker {
+  rated_current_a
+}
+
+entity MachineNode {
+  load_kva
+}
+
+entity RegistrationRequest {
+  request_id <<key>>
+  load_kva
+  queued_at
+}
+
+relationship CONTAINS {
+}
+
+relationship PARENT_OF {
+}
+
+relationship IS_A {
+}
+
+relationship QUEUED_FOR {
+}
+
+relationship REQUESTS_LOAD {
+}
+
+TopologyGraph =1= CONTAINS
+CONTAINS =N= TopologyNode
+
+TopologyNode -1- PARENT_OF
+PARENT_OF -N- TopologyNode
+
+TopologyNode =1= IS_A
+IS_A -1- Transformer
+IS_A -1- Busbar
+IS_A -1- Feeder
+IS_A -1- Breaker
+IS_A -1- MachineNode
+
+Feeder -1- QUEUED_FOR
+QUEUED_FOR =N= RegistrationRequest
+
+MachineNode -1- REQUESTS_LOAD
+REQUESTS_LOAD =N= RegistrationRequest
+@endchen

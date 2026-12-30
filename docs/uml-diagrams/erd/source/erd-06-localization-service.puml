@@ -1,0 +1,46 @@
+@startchen
+title VoltX - Localization Service Conceptual ERD
+
+entity VirtualSensorEstimate {
+  estimate_id <<key>>
+  area_ref
+  machine_ref
+  provenance
+  timestamp
+  state
+  power_kw
+  health_percent
+  label
+}
+
+entity LocalizationResult {
+  result_id <<key>>
+  event_ref
+  node_ref
+  breaker_ref
+  provenance
+  path
+  load_share_percent
+  localized_at
+}
+
+entity Suspect <<weak>> {
+  suspect_id <<key>>
+  branch_ref
+  machine_ref
+  confidence
+  provenance
+}
+
+relationship INFORMS {
+}
+
+relationship IDENTIFIES <<identifying>> {
+}
+
+VirtualSensorEstimate -N- INFORMS
+INFORMS -M- LocalizationResult
+
+LocalizationResult =1= IDENTIFIES
+IDENTIFIES =N= Suspect
+@endchen

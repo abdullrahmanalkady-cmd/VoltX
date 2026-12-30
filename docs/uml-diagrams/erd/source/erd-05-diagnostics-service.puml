@@ -1,0 +1,36 @@
+@startchen
+title VoltX - Diagnostics Service Conceptual ERD
+
+entity FaultEvent {
+  event_id <<key>>
+  asset_ref
+  telemetry_window_ref
+  waveform_ref
+  waveform_captured_at
+  event_class
+  severity
+  confidence
+  provenance
+  model_name
+  detected_at
+}
+
+entity FeatureVector <<weak>> {
+  time_features <<multi>>
+  frequency_features <<multi>>
+}
+
+entity BenchmarkReport {
+  report_id <<key>>
+  split_id
+  provenance
+  metrics <<multi>>
+  created_at
+}
+
+relationship HAS_FEATURES <<identifying>> {
+}
+
+FaultEvent =1= HAS_FEATURES
+HAS_FEATURES =1= FeatureVector
+@endchen

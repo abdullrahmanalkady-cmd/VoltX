@@ -1,0 +1,33 @@
+@startchen
+title VoltX - Admin Service Conceptual ERD
+
+entity SystemConfig {
+  version <<key>>
+  active_model
+  sensitivity
+  window_length_sec
+  severity_map <<multi>>
+  updated_at
+}
+
+entity AuditEntry {
+  audit_id <<key>>
+  actor_ref
+  action
+  timestamp
+}
+
+entity HealthMetric {
+  metric_id <<key>>
+  captured_at
+  messages_per_sec
+  latency_p50_ms
+  latency_p95_ms
+}
+
+relationship AUDITS {
+}
+
+SystemConfig -1- AUDITS
+AUDITS -N- AuditEntry
+@endchen

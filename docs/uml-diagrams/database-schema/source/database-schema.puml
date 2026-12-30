@@ -1,0 +1,374 @@
+@startuml
+hide circle
+hide empty methods
+skinparam shadowing false
+skinparam linetype polyline
+skinparam defaultFontName Arial
+skinparam arrowThickness 1.3
+skinparam packageStyle rectangle
+title VoltX - Unified Entity Relationship Diagram (9 Isolated PostgreSQL 16 + TimescaleDB Schemas)
+
+package "1. user_db" <<Schema>> #EEF2FF {
+  entity "users" as users {
+    * **user_id** : UUID <<PK>>
+    --
+    * username : VARCHAR(100) <<UK>>
+    * email : VARCHAR(255) <<UK>>
+    * password_hash : VARCHAR(255)
+    * role : VARCHAR(50)
+    * status : VARCHAR(30)
+    * created_at : TIMESTAMPTZ
+  }
+
+  entity "token_blocklist" as token_blocklist {
+    * **token_id** : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    * purpose : VARCHAR(30)
+    * expires_at : TIMESTAMPTZ
+    * revoked_at : TIMESTAMPTZ
+  }
+
+  users ||--o{ token_blocklist
+}
+
+package "2. topology_db" <<Schema>> #ECFDF5 {
+  entity "topology_graphs" as topology_graphs {
+    * **graph_id** : UUID <<PK>>
+    --
+    * area_id : UUID
+    * version : INT
+    * created_at : TIMESTAMPTZ
+  }
+
+  entity "topology_nodes" as topology_nodes {
+    * **node_id** : UUID <<PK>>
+    --
+    * graph_id : UUID <<FK>>
+    parent_id : UUID <<FK>>
+    * node_type : VARCHAR(30)
+    * name : VARCHAR(120)
+    * status : VARCHAR(30)
+    rated_power_kw : DECIMAL
+    nominal_current_a : DECIMAL
+    phase_count : INT
+    impedance_weight : DECIMAL
+    rated_kva : DECIMAL
+    rated_current_a : DECIMAL
+    max_capacity_kva : DECIMAL
+    current_load_kva : DECIMAL
+    load_kva : DECIMAL
+  }
+
+  entity "registration_requests" as registration_requests {
+    * **request_id** : UUID <<PK>>
+    --
+    * feeder_id : UUID <<FK>>
+    * machine_id : UUID <<FK>>
+    * load_kva : DECIMAL
+    * queued_at : TIMESTAMPTZ
+  }
+
+  topology_graphs ||--|{ topology_nodes
+  topology_nodes |o--o{ topology_nodes : parent_id
+  topology_nodes ||--o{ registration_requests : feeder_id
+  topology_nodes ||--o{ registration_requests : machine_id
+}
+
+package "3. admin_db" <<Schema>> #F8FAFC {
+  entity "system_configs" as system_configs {
+    * **version** : INT <<PK>>
+    --
+    * active_model : VARCHAR(60)
+    * sensitivity : DECIMAL
+    * window_length_sec : INT
+    * severity_map : JSONB
+    * updated_at : TIMESTAMPTZ
+  }
+
+  entity "audit_entries" as audit_entries {
+    * **audit_id** : UUID <<PK>>
+    --
+    * actor_id : UUID <<REF user_db>>
+    * action : TEXT
+    * timestamp : TIMESTAMPTZ
+  }
+
+  entity "health_metrics" as health_metrics <<hypertable>> {
+    * **metric_id** : UUID <<PK>>
+    * **captured_at** : TIMESTAMPTZ <<PK>>
+    --
+    * messages_per_sec : DECIMAL
+    * latency_p50_ms : DECIMAL
+    * latency_p95_ms : DECIMAL
+  }
+}
+
+package "4. telemetry_db" <<Schema>> #E0F2FE {
+  entity "telemetry_windows" as telemetry_windows {
+    * **window_id** : UUID <<PK>>
+    --
+    * node_id : UUID <<REF topology_db>>
+    * provenance : VARCHAR(16)
+    * started_at : TIMESTAMPTZ
+  }
+
+  entity "rms_frames" as rms_frames <<hypertable>> {
+    * **frame_id** : UUID <<PK>>
+    * **timestamp** : TIMESTAMPTZ <<PK, UK1>>
+    --
+    * window_id : UUID <<FK>>
+    * node_id : UUID <<UK1, REF topology_db>>
+    * seq : BIGINT <<UK1>>
+    * provenance : VARCHAR(16)
+    * voltage : DECIMAL
+    * current : DECIMAL
+    * power_w : DECIMAL
+    * energy_kwh : DECIMAL
+    * frequency_hz : DECIMAL
+    * power_factor : DECIMAL
+    * branch_locked : BOOLEAN
+  }
+
+  entity "waveform_windows" as waveform_windows <<hypertable>> {
+    * **waveform_id** : UUID <<PK>>
+    * **captured_at** : TIMESTAMPTZ <<PK>>
+    --
+    telemetry_window_id : UUID <<FK>>
+    * node_id : UUID <<REF topology_db>>
+    * provenance : VARCHAR(16)
+    * sample_rate_hz : INT
+    * samples : JSONB
+  }
+
+  entity "harmonic_signatures" as harmonic_signatures {
+    * **waveform_id** : UUID <<PK, FK>>
+    * **captured_at** : TIMESTAMPTZ <<PK, FK>>
+    --
+    * fundamental_a : DECIMAL
+    * harmonics : JSONB
+    * thd_percent : DECIMAL
+    * crest_factor : DECIMAL
+    * sag_volts : DECIMAL
+    * sag_percent : DECIMAL
+    * ramp_symmetry : DECIMAL
+    * spectrogram : JSONB
+  }
+
+  entity "edge_node_health" as edge_node_health {
+    * **node_id** : UUID <<PK, REF topology_db>>
+    --
+    * status : VARCHAR(20)
+    * last_seen : TIMESTAMPTZ
+  }
+
+  telemetry_windows ||--|{ rms_frames
+  telemetry_windows |o--o{ waveform_windows
+  waveform_windows ||--o| harmonic_signatures
+}
+
+package "5. diagnostics_db" <<Schema>> #FEF3C7 {
+  entity "fault_events" as fault_events {
+    * **event_id** : UUID <<PK>>
+    --
+    * asset_id : UUID <<REF topology_db>>
+    telemetry_window_id : UUID <<REF telemetry_db>>
+    waveform_id : UUID <<REF telemetry_db>>
+    waveform_captured_at : TIMESTAMPTZ
+    * event_class : VARCHAR(60)
+    * severity : VARCHAR(20)
+    * confidence : DECIMAL
+    * provenance : VARCHAR(16)
+    * model_name : VARCHAR(60)
+    * features : JSONB
+    * detected_at : TIMESTAMPTZ
+  }
+
+  entity "benchmark_reports" as benchmark_reports {
+    * **report_id** : UUID <<PK>>
+    --
+    * split_id : UUID
+    * provenance : VARCHAR(16)
+    * metrics : JSONB
+    * created_at : TIMESTAMPTZ
+  }
+}
+
+package "6. localization_db" <<Schema>> #F3E8FF {
+  entity "virtual_sensor_estimates" as virtual_sensor_estimates <<hypertable>> {
+    * **estimate_id** : UUID <<PK>>
+    * **timestamp** : TIMESTAMPTZ <<PK>>
+    --
+    * area_id : UUID <<REF topology_db>>
+    * machine_id : UUID <<REF topology_db>>
+    * provenance : VARCHAR(16)
+    * state : VARCHAR(30)
+    * power_kw : DECIMAL
+    * health_percent : DECIMAL
+    * label : VARCHAR(80)
+  }
+
+  entity "localization_results" as localization_results {
+    * **result_id** : UUID <<PK>>
+    --
+    * event_id : UUID <<UK, REF diagnostics_db>>
+    * node_id : UUID <<REF topology_db>>
+    * breaker_id : UUID <<REF topology_db>>
+    * provenance : VARCHAR(16)
+    * path : TEXT
+    * load_share_percent : DECIMAL
+    * localized_at : TIMESTAMPTZ
+  }
+
+  entity "suspects" as suspects {
+    * **suspect_id** : UUID <<PK>>
+    --
+    * result_id : UUID <<FK>>
+    * branch_id : UUID <<REF topology_db>>
+    * machine_id : UUID <<REF topology_db>>
+    * confidence : DECIMAL
+    * provenance : VARCHAR(16)
+  }
+
+  localization_results ||--|{ suspects
+}
+
+package "7. control_db" <<Schema>> #FFE4E6 {
+  entity "breaker_states" as breaker_states {
+    * **breaker_id** : UUID <<PK, REF topology_db>>
+    --
+    * status : VARCHAR(40)
+    active_session_id : UUID
+    locked_by : UUID <<REF user_db>>
+    * updated_at : TIMESTAMPTZ
+  }
+
+  entity "key_confirmations" as key_confirmations {
+    * **confirmation_id** : UUID <<PK>>
+    --
+    * breaker_id : UUID <<FK>>
+    * loto_session_id : UUID <<UK1, UK2>>
+    * role : VARCHAR(40) <<UK1>>
+    * user_id : UUID <<UK2, REF user_db>>
+    * confirmed_at : TIMESTAMPTZ
+  }
+
+  entity "trip_records" as trip_records {
+    * **branch_id** : UUID <<PK, REF topology_db>>
+    --
+    * consecutive_trips : INT
+    last_trip_at : TIMESTAMPTZ
+    * inspection_logged : BOOLEAN
+  }
+
+  entity "loto_audit_entries" as loto_audit_entries {
+    * **audit_id** : UUID <<PK>>
+    --
+    * breaker_id : UUID <<FK>>
+    * user_id : UUID <<REF user_db>>
+    * from_state : VARCHAR(40)
+    * to_state : VARCHAR(40)
+    * reason : TEXT
+    * timestamp : TIMESTAMPTZ
+  }
+
+  breaker_states ||--o{ key_confirmations
+  breaker_states ||--o{ loto_audit_entries
+}
+
+package "8. notification_db" <<Schema>> #FFEDD5 {
+  entity "alerts" as alerts {
+    * **alert_id** : UUID <<PK>>
+    --
+    machine_id : UUID <<REF topology_db>>
+    event_id : UUID <<UK, REF diagnostics_db>>
+    * branch_path : TEXT
+    * fault_class : VARCHAR(60)
+    * severity : VARCHAR(20)
+    * status : VARCHAR(30)
+    * provenance : VARCHAR(16)
+    * message : TEXT
+    * created_at : TIMESTAMPTZ
+    resolved_by : UUID <<REF user_db>>
+    resolved_at : TIMESTAMPTZ
+  }
+
+  entity "delivery_logs" as delivery_logs {
+    * **delivery_id** : UUID <<PK>>
+    --
+    * alert_id : UUID <<FK>>
+    * channel : VARCHAR(30)
+    * recipient : VARCHAR(255)
+    * status : VARCHAR(30)
+    * attempts : INT
+    * attempted_at : TIMESTAMPTZ
+    sent_at : TIMESTAMPTZ
+  }
+
+  entity "normal_window_counters" as normal_window_counters {
+    * **alert_id** : UUID <<PK, FK>>
+    --
+    * consecutive_normal : INT
+    * target_n : INT
+  }
+
+  alerts ||--o{ delivery_logs
+  alerts ||--o| normal_window_counters
+}
+
+package "9. operations_db" <<Schema>> #CCFBF1 {
+  entity "shift_handover_reports" as shift_handover_reports {
+    * **report_id** : UUID <<PK>>
+    --
+    * shift_start : TIMESTAMPTZ
+    * shift_end : TIMESTAMPTZ
+    * suspected_faults : INT
+    * peak_kva : DECIMAL
+    * trip_reset_count : INT
+    * generator_idle_min : INT
+    * active_locks : INT
+    * created_at : TIMESTAMPTZ
+  }
+
+  entity "root_cause_records" as root_cause_records {
+    * **record_id** : UUID <<PK>>
+    --
+    * alert_id : UUID <<REF notification_db>>
+    * ai_prediction : VARCHAR(100)
+    * verified_cause : TEXT
+    * engineer_id : UUID <<REF user_db>>
+    * logged_at : TIMESTAMPTZ
+  }
+
+  entity "spare_consumptions" as spare_consumptions {
+    * **consumption_id** : UUID <<PK>>
+    --
+    * alert_id : UUID <<REF notification_db>>
+    * item : VARCHAR(120)
+    * quantity : INT
+    * kind : VARCHAR(40)
+    * logged_at : TIMESTAMPTZ
+  }
+}
+
+users -[hidden]right-> topology_graphs
+topology_graphs -[hidden]right-> system_configs
+
+topology_nodes <.. telemetry_windows : node_id
+telemetry_windows <.. fault_events : telemetry_window_id
+waveform_windows <.. fault_events : waveform_id
+fault_events <.. localization_results : event_id
+topology_nodes <.. breaker_states : breaker_id
+fault_events <.. alerts : event_id
+alerts <.. root_cause_records : alert_id
+alerts <.. spare_consumptions : alert_id
+
+legend bottom left
+**Notation:** Solid Crow's Foot = Physical intra-schema FK | Dashed (`<..`) = Cross-service logical UUID ref | `*` = NOT NULL.
+**Unique Keys:** `rms_frames` `<<UK1>>` = `(node_id, seq, timestamp)` (QoS 1 dedup); `alerts.event_id` nullable `<<UK>>`.
+**Dual-Key LOTO:** `key_confirmations` enforces both `<<UK1>> (loto_session_id, role)` and `<<UK2>> (loto_session_id, user_id)`.
+**Fault Checks:** `telemetry_window_id IS NOT NULL OR waveform_id IS NOT NULL`; `(waveform_id IS NULL) = (waveform_captured_at IS NULL)`.
+**Topology Semantics:** `rated_current_a` (Breaker/Busbar) != `nominal_current_a` (Machine); `load_kva` (Machine) != `current_load_kva` (Feeder).
+**Runtime:** 9 isolated schemas on `timescale/timescaledb:2.16.1-pg16`; `simulation-service` is stateless (no schema).
+endlegend
+@enduml
