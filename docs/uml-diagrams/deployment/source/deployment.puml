@@ -37,7 +37,7 @@ node "Local Factory Server (Linux + UPS — Air-Gapped)" <<device>> #F8FAFC {
 
     rectangle "10 FastAPI Microservices" as App #FFFFFF {
       rectangle "DB-Backed Services (9)" as DBs #EEF2FF {
-        node "user-service :8001" <<container>> #E0E7FF
+        node "user-service :8001" <<container>> as Us #E0E7FF
         node "topology-service :8002" <<container>> #E0E7FF
         node "telemetry-service :8003" <<container>> as Tel #E0E7FF
         node "diagnostics-service :8005" <<container>> as Dg #E0E7FF
@@ -83,11 +83,12 @@ Ng -[#0284C7]-> Fe : Static UI (/)
 Ng -[#0D9488]-> App : /api/v1 & /ws
 Ed -[#E11D48]-> Mq : MQTTS :8883 (live/rms,waveform)
 Sm -[#E11D48]-> Mq : MQTTS (sim/rms,waveform)
-Tel <-[#E11D48]-> Mq : sub +/rms,waveform\npub +/features,windows,dlq
+Tel <-[#E11D48]-> Mq : sub +/rms, +/waveform, loto\npub +/features, +/windows, dlq
 Dg <-[#E11D48]-> Mq : sub +/features, +/waveform, loto\npub +/events (provenance)
-Lc <-[#E11D48]-> Mq : sub +/windows,events
+Lc <-[#E11D48]-> Mq : sub +/windows, +/events
 Ct <-[#E11D48]-> Mq : sub live/events (trips)\npub loto (retained)
 Mq -[#E11D48]-> Nf : live/events -> relay\nsim/events -> UI only
+Us -[#0D9488]-> Nf : REST raiseAlert() (Password Reset)
 Ct -[#0D9488]-> Nf : REST raiseAlert() (LOTO/3-strike)
 Nf -[#EA580C]-> Al : Alert (3x Retry -> Failed Log)
 DBs -[#16A34A]-> Pg : TCP/SQL :5432
