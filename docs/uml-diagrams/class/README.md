@@ -1,6 +1,6 @@
 # L3 Class Diagrams (SOLID version)
 
-The 5 L3 class diagrams redrawn with SOLID principles and design patterns. The old diagrams in `../class/` are kept unchanged.
+The 5 L3 class diagrams, drawn with SOLID principles and design patterns.
 
 - `source/`: draw.io files
 - `Pictures/`: PNG and PDF exports

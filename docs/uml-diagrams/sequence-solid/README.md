@@ -1,6 +1,6 @@
 # Sequence Diagrams: aligned with the SOLID class diagrams
 
-This folder holds 6 sequence diagrams that match the class diagrams in `../class-solid/`. The old diagrams in `../sequence/` are unchanged.
+This folder holds 6 sequence diagrams that match the class diagrams in `../class/`. The old diagrams in `../sequence/` are unchanged.
 
 - `source/` holds the draw.io files.
 - `Pictures/` holds the PNG and PDF exports.
