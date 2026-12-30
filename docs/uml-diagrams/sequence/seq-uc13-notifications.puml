@@ -1,0 +1,62 @@
+@startuml seq-uc13-notifications
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam participantBackgroundColor #EEF3FA
+skinparam participantBorderColor #1E2A4A
+skinparam sequenceLifeLineBorderColor #1E2A4A
+skinparam ArrowColor #1E2A4A
+autonumber
+title Sequence Diagram — UC-13 Manage Notifications (FR 13.1–13.3)
+
+participant "Diagnostics Service /\nLocalization Service" as SRC
+participant "Notification Service\n«INotification»" as NTF
+database "Database" as DB
+boundary "React Dashboard" as UI
+actor "Plant Operator /\nMaintenance Engineer" as USR
+participant "External Alert Service\n«IAlertService»" as EXT
+
+== Main flow — Priority alert pipeline (13.1) ==
+SRC -> NTF : publishEvent(machine, branch, faultClass,\nconfidence, SHAP)
+activate NTF
+NTF -> NTF : SeverityMapper.map() → Critical / Warning / Info
+NTF -> NTF : WordingGuard.render() — "suspected" / "possible"
+opt E2 — payload contains "confirmed"
+  NTF -> NTF : sanitize → "suspected"
+end
+NTF -> DB : save Alert (Open)
+NTF ->> UI : WebSocket push to incident queue (<= 1 s)
+deactivate NTF
+
+== Multi-channel delivery logging (13.3) ==
+loop for each channel (Push, Email, Webhook) — background task
+  NTF -> EXT : send(alert)
+  alt delivered
+    EXT --> NTF : ack
+    NTF -> DB : save DeliveryLog (Sent)
+  else E1 — timeout / failure
+    loop retry while attempt < 3
+      NTF -> EXT : send(alert)
+    end
+    NTF -> DB : save DeliveryLog (retry history, Failed if 3 attempts fail)
+  end
+end
+
+== Incident queue & resolution (13.2) ==
+USR -> UI : filter queue (severity, branch, status)
+UI -> NTF : GET listQueue(filter)
+NTF -> DB : find(filter)
+NTF --> UI : prioritized alerts
+alt Manual resolution
+  USR -> UI : resolve alert (notes)
+  UI -> NTF : resolve(alertId, userId, notes)
+  NTF -> DB : update status = Resolved (Manual)
+else A1 — Automatic recovery
+  SRC -> NTF : normal reading window (branch)
+  NTF -> NTF : AutoResolutionTracker: count = N (3)
+  NTF -> DB : update status = Resolved (Auto), timestamp
+end
+NTF ->> UI : WebSocket update badge counts
+@enduml

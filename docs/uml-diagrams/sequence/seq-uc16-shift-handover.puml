@@ -1,0 +1,56 @@
+@startuml seq-uc16-shift-handover
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam participantBackgroundColor #EEF3FA
+skinparam participantBorderColor #1E2A4A
+skinparam sequenceLifeLineBorderColor #1E2A4A
+skinparam ArrowColor #1E2A4A
+autonumber
+title Sequence Diagram — UC-16 Manage Shift Handover (FR 16.1–16.3)
+
+actor "Maintenance Engineer" as ME
+actor "Plant Operator /\nSystem Administrator" as PO
+boundary "React Dashboard" as UI
+participant "Operations Service\n«IShiftHandover»" as OPS
+participant "Notification Service\n«INotification»" as NTF
+participant "Control Service\n«IStateControl»" as CTL
+database "Database" as DB
+
+== Root-cause & spare / tool logging (16.2, 16.3) ==
+ME -> UI : resolve alert — root cause, notes,\nspares consumed, damaged tools
+UI -> OPS : POST logRootCause(alertId, record)
+activate OPS
+alt root-cause category selected
+  OPS -> DB : store RootCauseRecord linked to AI prediction
+  OPS -> DB : store SpareConsumptionLog (Purchasing Summary)
+  OPS -> NTF : resolve(alertId, userId, notes)
+  NTF --> OPS : Resolved (Manual)
+  OPS --> UI : 200 OK
+else E1 — root cause missing
+  OPS --> UI : block closure, highlight required field
+end
+deactivate OPS
+
+== 12-hour shift compilation (16.1) ==
+OPS -> OPS : scheduled job at shift changeover
+activate OPS
+OPS -> DB : read peak kVA, suspected faults, trips,\ngenerator idle time, root causes, spares
+OPS -> CTL : get active LOTO locks
+CTL --> OPS : locks
+OPS -> DB : archive immutable ShiftHandoverReport
+deactivate OPS
+
+== View & export ==
+PO -> UI : open report, click Export PDF / CSV
+UI -> OPS : GET export(shiftId, format)
+OPS -> DB : load report
+OPS --> UI : PDF / CSV file + flagged purchasing items
+opt A1 — on-demand mid-shift export
+  PO -> UI : export interim summary
+  UI -> OPS : GET export(current shift, format)
+  OPS --> UI : interim PDF / CSV
+end
+@enduml

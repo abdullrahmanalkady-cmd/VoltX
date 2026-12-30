@@ -1,0 +1,70 @@
+@startuml seq-uc12-state-control
+skinparam dpi 150
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam participantBackgroundColor #EEF3FA
+skinparam participantBorderColor #1E2A4A
+skinparam sequenceLifeLineBorderColor #1E2A4A
+skinparam ArrowColor #1E2A4A
+autonumber
+title Sequence Diagram — UC-12 Manage State Control (FR 12.1–12.4)
+
+actor "Maintenance Engineer" as ME
+actor "Plant Operator" as PO
+boundary "React Dashboard" as UI
+participant "Control Service\n«IStateControl»" as CTL
+participant "User Service\n«IAccount»" as USR
+database "Database" as DB
+participant "Notification Service\n«INotification»" as NTF
+
+== Main flow — Lock / Unlock request (12.1, 12.2) ==
+ME -> UI : select breaker, request Lock / Unlock
+UI -> CTL : POST /control/breakers/{id}/transition\n(target, reason, JWT)
+activate CTL
+CTL -> USR : verify JWT role
+USR --> CTL : role = engineer / operator
+alt authorized (Engineer: assigned & not Operator-locked;\nOperator: any feeder / breaker)
+  CTL -> CTL : transition state, tag telemetry "locked" / "normal"
+  CTL -> DB : append LOTOAuditLog\n(userId, time, from, to, reason)
+  CTL --> UI : 200 OK (BreakerState)
+  CTL ->> UI : WebSocket broadcast new state (all frontends)
+else E1 — Engineer unlocks Operator-locked / unassigned breaker
+  CTL --> UI : 403 Forbidden
+end
+deactivate CTL
+
+== A2 — Three-Strike Overload Auto-Lockout (12.4) ==
+CTL -> CTL : onOverloadTrip(CB) → strikeCount++
+opt strikeCount = 3 AND no inspection log
+  CTL -> CTL : auto-transition to Locked by Maintenance,\ntag telemetry "locked"
+  CTL -> DB : append LOTOAuditLog
+  CTL -> NTF : publishEvent(Critical 3-strike lockout)
+  CTL ->> UI : WebSocket broadcast
+end
+PO -> UI : re-energize CB
+UI -> CTL : POST transition(target = Active)
+CTL --> UI : blocked — "3-Strike Auto-Lock active,\nMaintenance inspection required" (E2)
+
+== A1 — Dual-Key Safety Lockout (12.3) ==
+ME -> UI : place breaker in Dual-Key Safety Locked
+UI -> CTL : POST transition(target = DUAL_KEY_SAFETY_LOCKED)
+CTL -> USR : verify JWT role
+CTL -> DB : append LOTOAuditLog
+CTL ->> UI : WebSocket broadcast
+ME -> UI : submit Maintenance key #1
+UI -> CTL : POST /control/breakers/{id}/dual-key (MAINTENANCE_KEY)
+CTL --> UI : "Awaiting Operator confirmation key"
+PO -> UI : submit Operator key #2
+UI -> CTL : POST /control/breakers/{id}/dual-key (OPERATOR_KEY)
+activate CTL
+alt both distinct role keys verified
+  CTL -> CTL : reset strike counter, transition to Active,\nremove "locked" tag
+  CTL -> DB : append LOTOAuditLog
+  CTL ->> UI : WebSocket broadcast (Active)
+else E2 — only one key submitted
+  CTL --> UI : stay Dual-Key Safety Locked,\n"Awaiting confirmation key"
+end
+deactivate CTL
+@enduml
